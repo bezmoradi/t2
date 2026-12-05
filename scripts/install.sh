@@ -65,7 +65,7 @@ check_linux_tools() {
 		have wtype || warn "wtype isn't installed, and t2 types the text with it on labwc, Sway, Hyprland and other compositors with the virtual-keyboard protocol. On Debian or Ubuntu: sudo apt install wtype"
 		;;
 	*)
-		warn "XDG_SESSION_TYPE isn't x11 or wayland, so the clipboard and paste tools weren't checked. Install the ones for your session from https://github.com/$repo#linux"
+		warn "XDG_SESSION_TYPE isn't x11 or wayland, so the clipboard and paste tools weren't checked. Install the ones for your session from https://github.com/$repo/blob/main/docs/install.md#linux"
 		;;
 	esac
 }

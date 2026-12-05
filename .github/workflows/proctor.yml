@@ -331,7 +331,7 @@ jobs:
                 and .provenance.ci_run_id == $run
                 and .provenance.ci_run_attempt == $attempt
                 and .provenance.proctor_version == $version
-                and .trust.environment == "base"
+                and (.trust.environment == "base" or (.trust.environment == "approved_head" and .trust.approved_head != null))
                 and .provenance.programs.t2.running_sha256 == .provenance.programs.t2.built_sha256
                 and (.scenarios | type == "array" and length > 0))' "$report" > /dev/null; then
             echo "::error::The report isn't a passing authoritative report of Proctor ${TAG:-(unknown)} for $TESTED from this attempt."

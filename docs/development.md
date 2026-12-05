@@ -24,7 +24,7 @@ To build a release locally into `dist`, from a clean checkout on macOS (the darw
 
 ## Release
 
-Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuses a tag pushed by anyone else, one not on main, or one that isn't the version `internal/version/version.go` sets.
+Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuses a tag pushed by anyone else, one not on main, one that isn't the version `internal/version/version.go` sets, or one on a commit whose push to main didn't pass the Proctor suite (`.github/workflows/proctor.yml`); it waits for that run when it hasn't finished yet.
 
 1. Set `VERSION` in `internal/version/version.go` to the new version, `vX.Y.Z`, and merge that to main. Versions up to v1.3.1 read that line on main for their update check, so they announce the new version from the merge on, before its release exists.
 2. Tag main and push the tag:

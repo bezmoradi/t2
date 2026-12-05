@@ -3,18 +3,22 @@ manifest: manifest.yaml
 requires:
   proctor: "0.8"
   features:
+    - ci.approval
     - cleanup
     - cli
+    - cli.container
     - cli.grace
     - cli.processes
     - cli.step_env
     - desktop
+    - diff.github_event
     - environment
     - environment.name
     - environment.prepare
     - fake
     - fake.received
     - fs
+    - fs.container
     - instance.values
     - invariants
     - matchers.at_least
@@ -24,10 +28,18 @@ requires:
     - mutate
     - mutate.environment
     - relations
+    - report.verdict
+    - report.verdict_all_proofs
+    - report.verdict_driver_proof
+    - report.verdict_unowned_changes
+    - run.base_environment
+    - run.base_environment_approved_head
+    - run.github_event
     - run.instances
     - sim.modes
     - step.timeout
 time_limits: { max_call: 60s }
+protected_owners: ["@bezmoradi"]
 environment:
   name: proctor-adopt-t2
   prepare: env/prepare.sh

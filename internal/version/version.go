@@ -1,4 +1,4 @@
 package version
 
-const VERSION = "v1.3.1"
+const VERSION = "v1.4.0"
 const UpdateMessage = `To support this project, please give it a ⭐`

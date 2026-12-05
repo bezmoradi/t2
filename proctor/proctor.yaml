@@ -47,7 +47,7 @@ drivers:
           args: [-v]
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME]
           grace: 5s
           start: true
         t2-version:
@@ -75,6 +75,27 @@ drivers:
           args: [-rf, /home/desk/.config/t2]
           kind: act
           targets: [config]
+          destructive: true
+        input-devices:
+          program: /bin/ls
+          args: [-A, /dev/input]
+          kind: observe
+          targets: [input]
+        add-mice:
+          program: /usr/bin/touch
+          args: [/dev/input/mice]
+          kind: act
+          targets: [input]
+        add-event-node:
+          program: /usr/bin/touch
+          args: [/dev/input/event0]
+          kind: act
+          targets: [input]
+        clear-input:
+          program: /bin/rm
+          args: [-f, /dev/input/mice, /dev/input/event0]
+          kind: act
+          targets: [input]
           destructive: true
   desktop:
     official: desktop

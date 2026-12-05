@@ -254,6 +254,7 @@ scenarios:
       - id: printed-clean
         do: desk.output
         on: daemon
+        eventually: { within: 5s, every: 200ms }
         expect:
           contains: { $.stdout_text: "✅ Pasted to active application\n   Safe[2J text ${run.id}  end\n" }
           excludes: { $.stdout_text: "\u001b" }

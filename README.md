@@ -155,7 +155,7 @@ t2 prints a warning at startup if a clipboard or paste tool is missing, or if th
 $ sudo usermod -aG input $USER
 ```
 
-Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do. If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do. If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`. If the machine has no input devices at all, t2 says so at startup and still waits. t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.
 
 ## Setting up AssemblyAI API Key
 

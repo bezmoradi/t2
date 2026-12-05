@@ -4,3 +4,4 @@ specifications:
   - { id: dictation, path: specs/dictation.yaml }
   - { id: refusals, path: specs/refusals.yaml }
   - { id: update-check, path: specs/update-check.yaml }
+  - { id: keyboard, path: specs/keyboard.yaml }

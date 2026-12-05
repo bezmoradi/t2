@@ -1,0 +1,247 @@
+scenarios:
+  - id: KBD-001
+    name: under WSL, with /dev/input holding only mice, t2 stops at startup and says Windows keys never reach Linux
+    steps:
+      - id: clean-config
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clean-input
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+      - id: add-mice
+        do: desk.run
+        with: { command: add-mice }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: mice-only
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "mice\n" } }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
+        expect: { equal: { $.started: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
+          excludes: { $.stdout_text: "Daemon Started" }
+    cleanup:
+      - id: clear-input
+        do: desk.run
+        with: { command: clear-input }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: KBD-002
+    name: under WSL, with a /dev/input event node that isn't a keyboard, t2 stops at startup and says Windows keys never reach Linux
+    steps:
+      - id: clean-config
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clean-input
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+      - id: add-event-node
+        do: desk.run
+        with: { command: add-event-node }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: event-node-only
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
+        expect: { equal: { $.started: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
+          excludes: { $.stdout_text: "Daemon Started" }
+    cleanup:
+      - id: clear-input
+        do: desk.run
+        with: { command: clear-input }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: KBD-003
+    name: outside WSL, with /dev/input holding only mice, t2 says the machine has no input devices and keeps waiting for a keyboard
+    steps:
+      - id: clean-config
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clean-input
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+      - id: add-mice
+        do: desk.run
+        with: { command: add-mice }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: mice-only
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "mice\n" } }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        expect: { equal: { $.started: true } }
+      - id: waiting
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains:
+            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but this machine has no input devices: a keyboard plugged in is picked up within 3s.\n   Keys typed over SSH, through remote desktop or into a virtual machine's host never reach /dev/input\n"
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: clear-input
+        do: desk.run
+        with: { command: clear-input }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: KBD-004
+    name: outside WSL, with a /dev/input event node that isn't a keyboard, t2 still says no keyboard is connected yet
+    steps:
+      - id: clean-config
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clean-input
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+      - id: add-event-node
+        do: desk.run
+        with: { command: add-event-node }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: event-node-only
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        expect: { equal: { $.started: true } }
+      - id: waiting
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains:
+            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but no keyboard is connected yet: one plugged in is picked up within 3s\n"
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: clear-input
+        do: desk.run
+        with: { command: clear-input }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: KBD-005
+    name: when the X server can't be reached, t2 falls back to /dev/input and shows the X error at startup
+    steps:
+      - id: clean-config
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", DISPLAY: ":98" } }
+        expect: { equal: { $.started: true } }
+      - id: waiting
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains:
+            $.stdout_text: "\n   X11 isn't used: cannot connect to the X server: cannot connect to :98: dial unix /tmp/.X11-unix/X98: connect: no such file or directory\n"
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

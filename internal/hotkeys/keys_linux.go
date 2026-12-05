@@ -14,6 +14,15 @@ type keyboard interface {
 
 var openedKeyboard atomic.Pointer[keyboard]
 
+type x11FallbackKeyboard struct {
+	keyboard
+	x11Err error
+}
+
+func (f x11FallbackKeyboard) source() string {
+	return fmt.Sprintf("%s\n   X11 isn't used: %v", f.keyboard.source(), f.x11Err)
+}
+
 func openKeyboard() error {
 	x11Session := os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") != ""
 	var kb keyboard
@@ -24,7 +33,7 @@ func openKeyboard() error {
 			if evErr != nil {
 				return fmt.Errorf("%v; %v", err, evErr)
 			}
-			kb = e
+			kb = x11FallbackKeyboard{keyboard: e, x11Err: err}
 		} else {
 			kb = x
 		}

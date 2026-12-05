@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -48,6 +49,20 @@ var (
 
 const rescanInterval = 3 * time.Second
 
+const (
+	wslDistroVariable = "WSL_DISTRO_NAME"
+	kernelReleasePath = "/proc/sys/kernel/osrelease"
+	wslKernelMarker   = "microsoft"
+)
+
+func runningUnderWSL() bool {
+	if os.Getenv(wslDistroVariable) != "" {
+		return true
+	}
+	release, err := os.ReadFile(kernelReleasePath)
+	return err == nil && strings.Contains(strings.ToLower(string(release)), wslKernelMarker)
+}
+
 type keyBitmap [keyBitmapBytes]byte
 
 func (b *keyBitmap) contains(code int) bool { return b[code/8]&(1<<(code%8)) != 0 }
@@ -76,6 +91,7 @@ type evdevKeyboard struct {
 	mu                sync.Mutex
 	keyboardsByPath   map[string]*os.File
 	notKeyboardInodes map[string]inode
+	eventNodes        int
 	lastScan          time.Time
 }
 
@@ -89,12 +105,20 @@ func openEvdev() (*evdevKeyboard, error) {
 			"   Run: sudo usermod -aG input $USER, then log out and back in.\n" +
 			"   Note that every program you run can then read the keyboard, not only t2")
 	}
+	if len(k.keyboardsByPath) == 0 && runningUnderWSL() {
+		return nil, errors.New("cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n" +
+			"   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet")
+	}
 	return k, nil
 }
 
 func (k *evdevKeyboard) source() string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if len(k.keyboardsByPath) == 0 && k.eventNodes == 0 {
+		return fmt.Sprintf("/dev/input, but this machine has no input devices: a keyboard plugged in is picked up within %v.\n"+
+			"   Keys typed over SSH, through remote desktop or into a virtual machine's host never reach /dev/input", rescanInterval)
+	}
 	if len(k.keyboardsByPath) == 0 {
 		return fmt.Sprintf("/dev/input, but no keyboard is connected yet: one plugged in is picked up within %v", rescanInterval)
 	}
@@ -114,6 +138,7 @@ func (k *evdevKeyboard) openNewKeyboardsLocked() (permissionDenied int) {
 	k.lastScan = time.Now()
 
 	paths, _ := filepath.Glob("/dev/input/event*")
+	k.eventNodes = len(paths)
 	existingPaths := map[string]bool{}
 	for _, p := range paths {
 		existingPaths[p] = true

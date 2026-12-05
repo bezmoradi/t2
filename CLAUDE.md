@@ -74,7 +74,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - One poller (`simple.go`, every 100 ms) runs over two per-platform probes, `ctrlShiftDown` and `otherKeyDown`, so a hold behaves the same everywhere:
   - Ctrl+Shift alone starts it;
   - Alt or Super (Cmd or Option on macOS) with it rejects it. They aren't merely ignored, because Cmd+Ctrl+Shift+4 is screenshot-to-clipboard, and a recording would race it for the pasteboard;
-  - any other key cancels it at once;
+  - any other key cancels it at once, also one already down on the first poll that sees Ctrl+Shift: that poll emits the press and falls through to the held case, which cancels it. Skipping that poll instead left the hold waiting, and a quick Ctrl+Shift+A started a recording as soon as A came up while Ctrl+Shift were still held;
   - a hold is capped at `MaxHold` (5 minutes).
 - After a cancel or the cap, the keys are ignored until they physically come up, so a stuck modifier can't keep the microphone open.
 - Press and release edges are never dropped (`emitBlocking` has no `default:` case): a lost release leaves the microphone recording with nothing to stop it.

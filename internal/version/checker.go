@@ -19,8 +19,6 @@ const latestReleaseURL = "https://api.github.com/repos/bezmoradi/t2/releases/lat
 
 const installScriptURL = "https://github.com/bezmoradi/t2/releases/latest/download/install.sh"
 
-const goInstallPath = "github.com/bezmoradi/t2/cmd/t2"
-
 const maxReleaseResponseBytes = 1 << 20
 
 var updateCheckClient = &http.Client{Timeout: 5 * time.Second}
@@ -35,8 +33,8 @@ func NotifyIfOutdated(w io.Writer) {
 	if latest == "" {
 		return
 	}
-	notice := fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n  curl -fsSL %s | %ssh\nOr, with Go: go install %s@%s\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
-		latest, VERSION, installScriptURL, installDirPrefix(), goInstallPath, latest, UpdateMessage)
+	notice := fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n  curl -fsSL %s | %ssh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
+		latest, VERSION, installScriptURL, installDirPrefix(), UpdateMessage)
 	_, _ = io.WriteString(w, notice)
 }
 

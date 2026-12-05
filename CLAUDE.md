@@ -21,7 +21,7 @@ Running the real binary creates `~/.config/t2` (mode 0700) and its lock file, an
 
 ## Testing
 
-The project has no automated tests and relies on human end-to-end testing; don't add tests. Verify a change by vetting and building every platform, then by running the real binary.
+The project has no Go tests; don't add them. Verify a change by vetting and building every platform, then by running the real binary. The end-to-end suite in `proctor/` runs t2 on Linux in a Docker container through Proctor, and CI runs it on every pull request; `.claude/rules/proctor.md` says how to run it and what it can't check.
 
 Linux can be run end to end in Docker (`golang:1.27-bookworm`):
 

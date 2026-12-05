@@ -11,7 +11,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  proctor:
+    name: Proctor
+    uses: ./.github/workflows/proctor.yml
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      id-token: write
+
   version:
+    needs: proctor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -1,0 +1,111 @@
+scenarios:
+  - id: UPD-001
+    name: a newer published release is announced once, with install hints, after one request with t2's User-Agent
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: newer
+        do: github.respond
+        as: newer
+        with: { route: latest_release, answers: [{ json: { tag_name: v9.9.9, draft: false, prerelease: false } }], for: 2m }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: announced
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.3.1). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nOr, with Go: go install github.com/bezmoradi/t2/cmd/t2@v9.9.9\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+      - id: one-request
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.3.1], "$.entries[0].headers.accept": [application/vnd.github+json] }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-002
+    name: a newer draft is never announced
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: draft
+        do: github.respond
+        as: draft
+        with: { route: latest_release, answers: [{ json: { tag_name: v9.9.9, draft: true, prerelease: false } }], for: 2m }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 1, "$.entries[0].fault": true } }
+      - id: not-announced
+        do: desk.output
+        on: daemon
+        never: { for: 2s, every: 250ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-003
+    name: T2_NO_UPDATE_CHECK makes no request at all
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: {}
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: no-request
+        do: github.received
+        with: { after: "${mark}" }
+        consistently: { for: 6s, every: 500ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

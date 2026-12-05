@@ -1,0 +1,20 @@
+version: 1
+routes:
+  - id: stream
+    match: { path: /v3/ws, headers: { authorization: proctor-dummy-key-not-billed-000000 } }
+    on_open: [{ json: { type: Begin, id: sim-default } }]
+    on_message:
+      - match: { json: { type: Terminate } }
+        reply:
+          - { json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Hello from the simulated streaming service." } }
+          - { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }
+        close: { code: 1000 }
+  - id: saved_key
+    match: { path: /v3/ws, headers: { authorization: proctor-saved-key-not-billed-000000 } }
+    on_open: [{ json: { type: Begin, id: sim-default } }]
+    on_message:
+      - match: { json: { type: Terminate } }
+        reply:
+          - { json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Hello from the simulated streaming service." } }
+          - { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }
+        close: { code: 1000 }

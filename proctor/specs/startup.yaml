@@ -1,0 +1,110 @@
+scenarios:
+  - id: STA-001
+    name: --version prints the version and creates no configuration folder
+    steps:
+      - id: printed
+        do: desk.run
+        timeout: 30s
+        with: { command: t2-version }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "T2 (Talk to Text) v1.3.1\n", $.stderr_text: "" }
+      - id: no-config-folder
+        do: files.read
+        with: { root: home, path: .config/t2 }
+        expect: { equal: { $.exists: false } }
+
+  - id: STA-002
+    name: without a key and with no terminal, t2 prompts once, exits 1 and saves nothing, but has taken a private lock
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: prompted
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🔑 AssemblyAI API key not found." }
+      - id: end-of-input
+        do: desk.stdin
+        on: daemon
+        with: { close: true }
+        expect: { equal: { $.closed: true } }
+      - id: refused
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stdout_text: "🔑 AssemblyAI API key not found."
+            $.stderr_text: "Failed to initialize daemon: failed to get AssemblyAI API key: failed to read input: EOF"
+      - id: folder-private
+        do: files.read
+        with: { root: home, path: .config/t2 }
+        expect: { equal: { $.exists: true, $.type: folder, $.mode: "0700" } }
+      - id: lock-private
+        do: files.read
+        with: { root: home, path: .config/t2/t2.lock }
+        expect: { equal: { $.exists: true, $.type: file, $.mode: "0600" } }
+      - id: no-config
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: STA-003
+    name: the daemon starts on X11 with no warnings and shuts down cleanly on SIGTERM
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: started
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains:
+            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n🛑 Press Ctrl+C to exit\n"
+          excludes: { $.stdout_text: "⚠️" }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

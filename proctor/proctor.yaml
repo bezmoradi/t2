@@ -1,0 +1,112 @@
+project: t2
+manifest: manifest.yaml
+requires:
+  proctor: "0.8"
+  features:
+    - cleanup
+    - cli
+    - cli.grace
+    - cli.processes
+    - cli.step_env
+    - desktop
+    - environment
+    - environment.name
+    - environment.prepare
+    - fake
+    - fake.received
+    - fs
+    - instance.values
+    - invariants
+    - matchers.at_least
+    - matchers.at_most
+    - matchers.excludes
+    - matchers.matches
+    - mutate
+    - mutate.environment
+    - relations
+    - run.instances
+    - sim.modes
+    - step.timeout
+time_limits: { max_call: 60s }
+environment:
+  name: proctor-adopt-t2
+  prepare: env/prepare.sh
+  up: env/up.sh
+  down: env/down.sh
+  instances: { max: 4 }
+  parallel_safe: true
+mutation:
+  mutants: mutants.yaml
+drivers:
+  desk:
+    official: cli
+    policy:
+      commands:
+        t2:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-version:
+          program: /opt/t2/t2
+          args: [--version]
+          kind: observe
+        entry:
+          program: /usr/bin/python3
+          args: [/desk/entry.py]
+          kind: act
+          targets: [entry]
+          start: true
+        t2-processes:
+          program: /usr/bin/pgrep
+          args: [-c, -x, t2]
+          kind: observe
+          targets: [daemon]
+        config-state:
+          program: /usr/bin/stat
+          args: [-c, "%F %a", /home/desk/.config/t2]
+          kind: observe
+          targets: [config]
+        reset:
+          program: /bin/rm
+          args: [-rf, /home/desk/.config/t2]
+          kind: act
+          targets: [config]
+          destructive: true
+  desktop:
+    official: desktop
+    policy:
+      windows:
+        entry: { title: desk-entry }
+  files:
+    official: fs
+    policy:
+      roots: [home]
+  stream: { official: fake, policy: { mode: ws, file: environments/sims/stream.yaml } }
+  github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
+relations:
+  - act: { driver: desktop, target: display }
+    shows:
+      - { driver: stream, target: routes/stream }
+      - { driver: stream, target: routes/saved_key }
+      - { driver: desk, target: daemon }
+  - act: { driver: desk, target: daemon }
+    shows:
+      - { driver: files, target: root/home }
+  - act: { driver: desk, target: entry }
+    shows:
+      - { driver: desktop, target: display/window/entry }
+invariants:
+  - id: no-t2-running
+    do: desk.run
+    with: { command: t2-processes }
+    expect:
+      equal: { $.exit_code: 1, $.stdout_json: 0 }
+  - id: no-stray-session
+    do: stream.received
+    with: {}
+    expect:
+      none: { $.entries: { open: true } }

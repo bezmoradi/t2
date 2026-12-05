@@ -21,7 +21,7 @@ Running the real binary creates `~/.config/t2` (mode 0700) and its lock file, an
 
 ## Testing
 
-The project has no automated tests and relies on human end-to-end testing; don't add tests. Verify a change by vetting and building every platform, then by running the real binary.
+The project has no Go tests; don't add them. Verify a change by vetting and building every platform, then by running the real binary. The end-to-end suite in `proctor/` runs t2 on Linux in a Docker container through Proctor, and CI runs it on every pull request; `.claude/rules/proctor.md` says how to run it and what it can't check.
 
 Linux can be run end to end in Docker (`golang:1.27-bookworm`):
 
@@ -74,7 +74,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - One poller (`simple.go`, every 100 ms) runs over two per-platform probes, `ctrlShiftDown` and `otherKeyDown`, so a hold behaves the same everywhere:
   - Ctrl+Shift alone starts it;
   - Alt or Super (Cmd or Option on macOS) with it rejects it. They aren't merely ignored, because Cmd+Ctrl+Shift+4 is screenshot-to-clipboard, and a recording would race it for the pasteboard;
-  - any other key cancels it at once;
+  - any other key cancels it at once, also one already down on the first poll that sees Ctrl+Shift: that poll emits the press and falls through to the held case, which cancels it. Skipping that poll instead left the hold waiting, and a quick Ctrl+Shift+A started a recording as soon as A came up while Ctrl+Shift were still held;
   - a hold is capped at `MaxHold` (5 minutes).
 - After a cancel or the cap, the keys are ignored until they physically come up, so a stuck modifier can't keep the microphone open.
 - Press and release edges are never dropped (`emitBlocking` has no `default:` case): a lost release leaves the microphone recording with nothing to stop it.
@@ -109,6 +109,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - Both darwin archives are built on the one arm64 runner: with `GOARCH=amd64` the go command passes `-arch x86_64` to clang, and the SDK holds both architectures. That avoids depending on GitHub's Intel macOS images. The amd64 program isn't run in CI; the job checks its architecture with `lipo` and that it links AudioToolbox.
 - `MACOSX_DEPLOYMENT_TARGET=13.0` matches Go's own minimum. Without it a cgo build is marked for the runner's macOS version (`vtool -show-build` shows `minos`), and older Macs refuse it.
 - `scripts/install.sh` is a template: `release-install.sh` replaces its `@VERSION@` and `@SHA256_<OS>_<ARCH>@` lines, and the unrendered script stops. It has no test hook: to try a release locally, serve the folder on 127.0.0.1 and run a copy with the base URL changed and `--proto '=https' --tlsv1.2` dropped, installing into a fresh `T2_INSTALL_DIR`.
+- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review` check passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
 
 ## Platform status
 

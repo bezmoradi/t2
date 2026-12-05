@@ -114,15 +114,12 @@ func (s *Manager) pollKeyState() {
 
 		switch {
 		case isPressed && !wasPressed:
-			startedWithAnotherKeyDown := otherKeyDown()
-			if startedWithAnotherKeyDown {
-				continue
-			}
 			wasPressed = true
 			pressedAt = now
 			if !s.emitBlocking(edge{pressed: true, at: now}) {
 				return
 			}
+			fallthrough
 
 		case isPressed && wasPressed:
 			if endedWhileHeld {

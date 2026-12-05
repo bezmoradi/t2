@@ -1,0 +1,76 @@
+scenarios:
+  - id: LCK-001
+    name: a second t2 is refused while one runs, and the lock frees itself when the first is killed
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-first
+        do: desk.start
+        timeout: 30s
+        as: first
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: first-running
+        do: desk.output
+        on: first
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Daemon Started" }
+      - id: start-second
+        do: desk.start
+        timeout: 30s
+        as: second
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: second-refused
+        do: desk.output
+        on: second
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stderr_text: "t2 is already running, in another terminal or tab - two would both transcribe and paste every dictation" }
+          excludes: { $.stdout_text: "Daemon Started" }
+      - id: only-one
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: kill-first
+        do: desk.signal
+        on: first
+        with: { signal: KILL }
+        expect: { equal: { $.running: true } }
+      - id: first-gone
+        do: desk.output
+        on: first
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+          excludes: { $.stdout_text: "Shutting down" }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: start-third
+        do: desk.start
+        timeout: 30s
+        as: third
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: third-running
+        do: desk.output
+        on: third
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Daemon Started" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

@@ -1,0 +1,28 @@
+- id: M-01
+  title: the speech model is no longer pinned to the cheaper English model
+  killed_by: [DIC-001]
+  edits:
+    - file: internal/transcription/session.go
+      find: 'speechModel   = "universal-streaming-english"'
+      replace: 'speechModel   = "universal-streaming-multilingual"'
+- id: M-02
+  title: a quick tap opens a billed session
+  killed_by: [DIC-002]
+  edits:
+    - file: internal/app/daemon.go
+      find: "quickPressThreshold = 400 * time.Millisecond"
+      replace: "quickPressThreshold = 100 * time.Millisecond"
+- id: M-03
+  title: control characters from the server are pasted
+  killed_by: [DIC-003]
+  edits:
+    - file: internal/transcription/session.go
+      find: "case isControlCharacter(r), isBidiOverrideOrIsolate(r):"
+      replace: "case false:"
+- id: M-04
+  title: the instance lock is shared, so two daemons run
+  killed_by: [LCK-001]
+  edits:
+    - file: internal/app/lock_unix.go
+      find: "syscall.LOCK_EX|syscall.LOCK_NB"
+      replace: "syscall.LOCK_SH|syscall.LOCK_NB"

@@ -1,0 +1,6 @@
+specifications:
+  - { id: startup, path: specs/startup.yaml }
+  - { id: lock, path: specs/lock.yaml }
+  - { id: dictation, path: specs/dictation.yaml }
+  - { id: refusals, path: specs/refusals.yaml }
+  - { id: update-check, path: specs/update-check.yaml }

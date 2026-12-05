@@ -26,3 +26,38 @@
     - file: internal/app/lock_unix.go
       find: "syscall.LOCK_EX|syscall.LOCK_NB"
       replace: "syscall.LOCK_SH|syscall.LOCK_NB"
+- id: M-05
+  title: under WSL with no keyboard, t2 waits forever instead of stopping
+  killed_by: [KBD-001, KBD-002]
+  edits:
+    - file: internal/hotkeys/evdev_linux.go
+      find: "if len(k.keyboardsByPath) == 0 && runningUnderWSL() {"
+      replace: "if false {"
+- id: M-06
+  title: under WSL, t2 stops only when /dev/input is missing, so a /dev/input holding only mice leaves it waiting
+  killed_by: [KBD-001]
+  edits:
+    - file: internal/hotkeys/evdev_linux.go
+      find: "if len(k.keyboardsByPath) == 0 && runningUnderWSL() {"
+      replace: "if _, statErr := os.Stat(\"/dev/input\"); statErr != nil && runningUnderWSL() {"
+- id: M-07
+  title: a machine with no input devices is reported as one whose keyboard isn't connected yet
+  killed_by: [KBD-003]
+  edits:
+    - file: internal/hotkeys/evdev_linux.go
+      find: "if len(k.keyboardsByPath) == 0 && k.eventNodes == 0 {"
+      replace: "if false {"
+- id: M-08
+  title: a machine whose input devices include no keyboard is reported as having no input devices
+  killed_by: [KBD-004]
+  edits:
+    - file: internal/hotkeys/evdev_linux.go
+      find: "if len(k.keyboardsByPath) == 0 && k.eventNodes == 0 {"
+      replace: "if len(k.keyboardsByPath) == 0 {"
+- id: M-09
+  title: the X error is thrown away when t2 falls back to /dev/input
+  killed_by: [KBD-005]
+  edits:
+    - file: internal/hotkeys/keys_linux.go
+      find: "kb = x11FallbackKeyboard{keyboard: e, x11Err: err}"
+      replace: "kb = e"

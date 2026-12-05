@@ -1,0 +1,77 @@
+# Installation
+
+```sh
+curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | sh
+```
+
+The script:
+
+- runs on Linux and macOS, on amd64 and arm64, and stops with one line on anything else, or when `curl`, `tar`, or `sha256sum` or `shasum` is missing; it needs no Go and no Xcode Command Line Tools;
+- downloads the release's archive for your platform, checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `t2 --version` prints the release's version;
+- installs `t2` into `~/.local/bin`, without sudo, and prints the line to add to your shell's profile if that folder isn't on your `PATH`;
+- on Linux, then warns about each [run-time tool](#linux) that isn't installed, with the package to install;
+- stops with one line if anything fails, and leaves the folder as it was.
+
+`latest` is the newest published release that isn't a prerelease; `releases/download/v<version>/install.sh` installs that version.
+
+## Install somewhere else
+
+Set `T2_INSTALL_DIR` to the folder to install into:
+
+```sh
+curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR="$HOME/bin" sh
+```
+
+## Update
+
+Run the same command again. When a newer release is out, `t2` says so at startup and prints the command that updates the `t2` in the folder it runs from.
+
+To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
+
+## Check the script first
+
+Download the script and verify that this repository's release workflow built it, with a signed-in [`gh`](https://cli.github.com):
+
+```sh
+curl -fsSLO https://github.com/bezmoradi/t2/releases/latest/download/install.sh
+gh attestation verify install.sh -R bezmoradi/t2 --signer-workflow bezmoradi/t2/.github/workflows/release.yml
+sh install.sh
+```
+
+## macOS
+
+The release builds run on macOS 13 Ventura or later and need nothing else installed.
+
+## Linux
+
+At run time t2 calls these tools, so install the ones for your session (`echo $XDG_SESSION_TYPE` prints `x11` or `wayland`):
+
+| What for | Tool | Debian / Ubuntu | Fedora | Arch |
+|---|---|---|---|---|
+| Recording and beeps (PulseAudio, or PipeWire with `pipewire-pulse`) | `parecord`, `pacat` | `pulseaudio-utils` | `pulseaudio-utils` | `libpulse` |
+| Clipboard on X11 | `xclip` (or `xsel`) | `xclip` | `xclip` | `xclip` |
+| Pasting on X11 | `xdotool` | `xdotool` | `xdotool` | `xdotool` |
+| Clipboard on Wayland | `wl-copy` | `wl-clipboard` | `wl-clipboard` | `wl-clipboard` |
+| Typing on Wayland (labwc, Sway, Hyprland, COSMIC, niri and other compositors with the virtual-keyboard protocol) | `wtype` | `wtype` | `wtype` | `wtype` |
+
+For example, on Ubuntu with X11:
+
+```sh
+sudo apt install pulseaudio-utils xclip xdotool
+```
+
+t2 prints a warning at startup if a clipboard or paste tool is missing, or if the sound server has no microphone.
+
+### Wayland and the input group
+
+**On Wayland, t2 needs to be in the `input` group to see Ctrl + Shift.** A Wayland desktop doesn't let one program see keys typed into another, so t2 reads the key state from the kernel's input devices (`/dev/input`) instead:
+
+```sh
+sudo usermod -aG input $USER
+```
+
+Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do.
+
+If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 says so at startup and still waits. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+
+t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.

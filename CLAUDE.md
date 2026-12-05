@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repository. User-facing setup and behaviour are in README.md; this file covers what the code doesn't make obvious.
+Guidance for Claude Code in this repository. User-facing setup and behaviour are in README.md and `docs/` (install, usage, development); this file covers what the code doesn't make obvious.
 
 T2 (Talk to Text) is a Go CLI daemon: hold Ctrl+Shift to record, release to have AssemblyAI's streaming API transcribe it, and the text is pasted into the focused app. It runs on macOS (cgo) and Linux (no cgo).
 
@@ -100,16 +100,21 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 
 **Diagnostics.** `T2_FRAMES_PER_BUFFER=32 t2` runs with 32-frame capture buffers (default 1024, allowed 32–8192). That was the setting that made the PortAudio deadlock reproducible.
 
+## Pull requests
+
+- `.github/workflows/pull-requests.yml` (`Linked issue`) fails a pull request that links no issue: write `Closes #<issue>` in its description. Dependabot's pull requests are exempt.
+- `.github/workflows/workflow-guard.yml` (`Workflow guard`) fails a pull request that changes `.github/`, `scripts/`, `proctor/`, `.gitattributes`, `.gitmodules`, `.lfsconfig` or a `CODEOWNERS` file, the files that define its own checks, until `bezmoradi` adds the `review-override` label after its latest push; a later push needs the label added again. It runs on `pull_request_target`, so it always runs main's copy, and a change to it takes effect once merged.
+
 ## Releases
 
 - The version lives only in `internal/version/version.go` (`VERSION`, a constant, so not set by ldflags). `release.sh` and the release workflow refuse a tag or version that isn't `VERSION`. Versions up to v1.3.1 read that file on main for their update check, so keep the line as `const VERSION = "v…"`.
 - The update check (`version.NotifyIfOutdated`, run in a goroutine at startup) asks `https://api.github.com/repos/bezmoradi/t2/releases/latest`, so it announces only a published release, the one the hint's `install.sh` installs. It ignores drafts and prereleases, prints nothing on any error, non-200 response or after the client's 5 s timeout, and is off when `T2_NO_UPDATE_CHECK`, `CI` or `GITHUB_ACTIONS` is set to a non-empty value. To try it, point `latestReleaseURL` at a local server in a copy of the repository.
-- The steps to cut a release are in README's Releasing section.
+- The steps to cut a release are in `docs/development.md`'s Release section.
 - `.github/workflows/release.yml` runs on a `v*` tag on main pushed by the owner: a linux job (ubuntu-24.04, no cgo), a darwin job (macos-26, arm64, cgo), then `assemble` writes `SHA256SUMS` and renders `install.sh` with `scripts/release-install.sh`, `attest` signs, `draft` drafts. Each job gets only the permissions it uses.
 - Both darwin archives are built on the one arm64 runner: with `GOARCH=amd64` the go command passes `-arch x86_64` to clang, and the SDK holds both architectures. That avoids depending on GitHub's Intel macOS images. The amd64 program isn't run in CI; the job checks its architecture with `lipo` and that it links AudioToolbox.
 - `MACOSX_DEPLOYMENT_TARGET=13.0` matches Go's own minimum. Without it a cgo build is marked for the runner's macOS version (`vtool -show-build` shows `minos`), and older Macs refuse it.
 - `scripts/install.sh` is a template: `release-install.sh` replaces its `@VERSION@` and `@SHA256_<OS>_<ARCH>@` lines, and the unrendered script stops. It has no test hook: to try a release locally, serve the folder on 127.0.0.1 and run a copy with the base URL changed and `--proto '=https' --tlsv1.2` dropped, installing into a fresh `T2_INSTALL_DIR`.
-- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review` check passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
+- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review`, `Linked issue`, `Workflow guard` and `Proctor verdict` checks passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
 
 ## Platform status
 

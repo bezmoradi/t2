@@ -89,6 +89,13 @@
     - file: internal/app/daemon.go
       find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.saveAudio(h.rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
+- id: M-14
+  title: a session that ends with no transcript doesn't save the recording
+  killed_by: [SES-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\td.saveAudio(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
+      replace: "\t\treturn\n\t}\n\n\tkeysStillHeld"
 - id: M-30
   title: error and close text from the server is printed unsanitised
   killed_by: [SES-001]

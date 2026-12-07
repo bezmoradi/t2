@@ -1,0 +1,387 @@
+scenarios:
+  - id: SIG-001
+    name: Ctrl+C (SIGINT) shuts the daemon down cleanly
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Daemon Started" }
+      - id: interrupt
+        do: desk.signal
+        on: daemon
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Press Ctrl+C to exit\n\n\n🛑 Shutting down...\n" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-002
+    name: SIGTERM during a hold saves the recording privately, ends its session and stops the microphone
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: unanswered
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: session-open
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.count: 1, "$.entries[0].open": true } }
+      - id: held-a-second
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down...\n🛑 A recording was in progress\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+      - id: session-ended
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].matched": [], "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
+          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+      - id: microphone-closed
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 3s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-003
+    name: SIGTERM while a dictation is still being transcribed pastes it before exiting
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Queued ${run.id}." }, delay: 2s }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 4 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: finishing
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.count: 1, "$.entries[0].open": true }
+          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: pasted-then-stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 Shutting down\\.\\.\\.\n.*✅ Pasted to active application\n   Queued ${run.id}\\.\n.*" }
+          excludes: { $.stdout_text: "Gave up waiting" }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Queued ${run.id}." } }
+      - id: session
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].matched": [0], "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-004
+    name: a second signal while shutdown waits exits at once, after saving the hold in progress
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Waiting ${run.id}." }, delay: 1500ms }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: first-finishing
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.count: 1, "$.entries[0].open": true }
+          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+      - id: press-again
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-transcribed-second-open
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 2, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[1].open": true } }
+      - id: not-pasted-while-held
+        do: desk.output
+        on: daemon
+        expect:
+          equal: { $.exited: false }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: waiting
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🛑 Shutting down...\n🛑 A recording was in progress\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+      - id: second-ended
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[1].closed_by": client, "$.entries[1].close_code": 1000, "$.entries[1].open": false } }
+      - id: interrupt
+        do: desk.signal
+        on: daemon
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Exiting without waiting\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+    cleanup:
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-005
+    name: killing t2 during a hold stops its microphone process too, even while the source delivers nothing
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-in-own-session, env: { ASSEMBLYAI_API_KEY: "proctor-unrouted-key-${run.id}", T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: source-stalls
+        do: desk.run
+        with: { command: suspend-microphone-source }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-recording
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 500ms, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: one-t2
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: kill
+        do: desk.run
+        with: { command: kill-t2 }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: t2-gone
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: microphone-closed
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 2s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: killed
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true }
+          excludes: { $.stdout_text: "Shutting down" }
+    cleanup:
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stop-microphone
+        do: desk.run
+        with: { command: stop-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-source
+        do: desk.run
+        with: { command: resume-microphone-source }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

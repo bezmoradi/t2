@@ -88,8 +88,8 @@ scenarios:
             $.entries[0].closed_by: server
             $.entries[0].close_code: 1000
           any: { "$.entries[0].messages": { json: { type: Terminate } } }
-          at_least: { "$.entries[0].min_binary_bytes": 1600, "$.entries[0].binary_bytes": 16000 }
-          at_most: { "$.entries[0].max_binary_bytes": 32000 }
+          at_least: { "$.entries[0].min_binary_bytes": 1920, "$.entries[0].binary_bytes": 40000 }
+          at_most: { "$.entries[0].max_binary_bytes": 25600 }
       - id: no-saved-recording
         do: files.read
         with: { root: home, path: .config/t2/last-recording.wav }
@@ -314,7 +314,7 @@ scenarios:
         with: { root: home, path: .config/t2/last-recording.wav }
         expect:
           equal: { $.exists: true, $.mode: "0600" }
-          at_least: { $.size: 32044 }
+          at_least: { $.size: 40044 }
       - id: session
         do: stream.received
         with: { after: "${mark}", where: { $.route: stream } }

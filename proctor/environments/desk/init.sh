@@ -19,6 +19,10 @@ pactl load-module module-null-sink sink_name=mic >/dev/null
 pactl load-module module-remap-source master=mic.monitor source_name=desk_mic >/dev/null
 pactl set-default-source desk_mic
 pacat --latency-msec=20 -d mic </dev/zero &
+microphone_streams_at_full_rate() {
+	[ "$(timeout 0.6 parecord --raw --format=s16le --rate=16000 --channels=1 --latency-msec=20 | wc -c)" -ge 16000 ]
+}
+wait_for microphone_streams_at_full_rate
 socat TCP-LISTEN:443,bind=127.0.0.2,fork,reuseaddr "TCP:host.docker.internal:${DESK_GITHUB_PORT}" &
 socat TCP-LISTEN:443,bind=127.0.0.3,fork,reuseaddr "TCP:host.docker.internal:${DESK_STREAMING_PORT}" &
 wait_for xdotool getmouselocation

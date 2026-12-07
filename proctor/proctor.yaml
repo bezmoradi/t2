@@ -105,3 +105,8 @@ invariants:
     with: {}
     expect:
       none: { $.entries: { open: true } }
+  - id: no-dropped-session
+    do: stream.received
+    with: {}
+    expect:
+      none: { $.entries: { closed_by: dropped } }

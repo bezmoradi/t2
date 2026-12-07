@@ -61,3 +61,31 @@
     - file: internal/hotkeys/keys_linux.go
       find: "kb = x11FallbackKeyboard{keyboard: e, x11Err: err}"
       replace: "kb = e"
+- id: M-10
+  title: audio captured before the session begins is dropped, cutting off the first words
+  killed_by: [DIC-001, CAP-001]
+  edits:
+    - file: internal/app/sink.go
+      find: "\tr.session = s\n\tr.mu.Unlock()\n"
+      replace: "\tr.session = s\n\tr.sentBytes = len(r.captured)\n\tr.mu.Unlock()\n"
+- id: M-11
+  title: frames are no longer capped at 800 ms, so a late session gets a first frame the API refuses
+  killed_by: [CAP-001]
+  edits:
+    - file: internal/app/sink.go
+      find: "maxFrameMs    = 800"
+      replace: "maxFrameMs    = 5000"
+- id: M-12
+  title: a shortcut after the session opened leaves that billed session open
+  killed_by: [CAP-002, CAP-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tcase rel.CancelledByOtherKey:\n\t\td.discardInBackground(h, dialStarted)\n"
+      replace: "\tcase rel.CancelledByOtherKey:\n"
+- id: M-13
+  title: a hold cancelled 3 s or more in is no longer saved
+  killed_by: [CAP-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.saveAudio(h.rec)\n"
+      replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"

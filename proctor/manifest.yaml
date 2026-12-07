@@ -5,3 +5,4 @@ specifications:
   - { id: refusals, path: specs/refusals.yaml }
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }
+  - { id: capture, path: specs/capture.yaml }

@@ -12,14 +12,25 @@ docker_socket=/var/run/docker.sock
 arch=$(docker version --format '{{.Server.Arch}}')
 program_dir=$dir/program
 rm -rf "$program_dir"
-mkdir -m 700 "$program_dir"
 if [ -n "${T2_PROCTOR_PROGRAM:-}" ]; then
 	: "${T2_PROCTOR_PROGRAM_SHA256:?T2_PROCTOR_PROGRAM needs the SHA-256 its build gave}"
-	cp "$T2_PROCTOR_PROGRAM" "$program_dir/t2"
+	case $T2_PROCTOR_PROGRAM in
+	/*) program=$T2_PROCTOR_PROGRAM ;;
+	*)
+		echo "T2_PROCTOR_PROGRAM must be an absolute path, so every instance mounts and names the same file: $T2_PROCTOR_PROGRAM" >&2
+		exit 1
+		;;
+	esac
+	[ -f "$program" ] && [ ! -L "$program" ] || {
+		echo "T2_PROCTOR_PROGRAM isn't a regular file: $program" >&2
+		exit 1
+	}
 else
-	GOTOOLCHAIN=go1.27.4 GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$program_dir/t2" ./cmd/t2
+	mkdir -m 700 "$program_dir"
+	program=$program_dir/t2
+	GOTOOLCHAIN=go1.27.4 GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$program" ./cmd/t2
+	chmod 755 "$program"
 fi
-chmod 755 "$program_dir/t2"
 rm -rf "${dir:?}/certs"
 mkdir -p "$dir/certs"
 certs="$dir/certs"
@@ -52,7 +63,7 @@ docker run -d --name "$container" --label proctor-adopt=t2 --label "proctor-inst
 	--memory 768m --cpus 2 --sysctl net.ipv4.ip_unprivileged_port_start=0 --tmpfs /dev/input:mode=1777 \
 	--add-host host.docker.internal:host-gateway --add-host api.github.com:127.0.0.2 --add-host streaming.assemblyai.com:127.0.0.3 \
 	-e "DESK_GITHUB_PORT=$github_port" -e "DESK_STREAMING_PORT=$streaming_port" \
-	-v "$certs/ca.pem:/certs/ca.pem:ro" -v "$program_dir/t2:/opt/t2/t2:ro" \
+	-v "$certs/ca.pem:/certs/ca.pem:ro" -v "$program:/opt/t2/t2:ro" \
 	proctor-adopt-t2-desk:dev >/dev/null
 i=0
 until docker exec "$container" test -f /tmp/desk/ready 2>/dev/null; do
@@ -82,7 +93,7 @@ drivers:
     ca_bundle: $certs/ca.pem
 YAML
 if [ -n "${T2_PROCTOR_PROGRAM:-}" ]; then
-	printf 'programs:\n  t2: { path: "%s", built_sha256: "%s" }\n' "$program_dir/t2" "$T2_PROCTOR_PROGRAM_SHA256" >>"$dir/binding.yaml.part"
+	printf 'programs:\n  t2: { path: "%s", built_sha256: "%s" }\n' "$program" "$T2_PROCTOR_PROGRAM_SHA256" >>"$dir/binding.yaml.part"
 fi
 mv -f "$dir/binding.yaml.part" "$dir/binding.yaml"
 echo "up: $container, github sim on $github_port, streaming sim on $streaming_port"

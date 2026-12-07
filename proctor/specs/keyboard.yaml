@@ -31,7 +31,7 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 1 }
+          equal: { $.exited: true, $.exit_code: 1, $.stdout_text: "⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n" }
           contains:
             $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
           excludes: { $.stdout_text: "Daemon Started" }
@@ -77,7 +77,7 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 1 }
+          equal: { $.exited: true, $.exit_code: 1, $.stdout_text: "⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n" }
           contains:
             $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
           excludes: { $.stdout_text: "Daemon Started" }
@@ -125,7 +125,7 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains:
-            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but this machine has no input devices: a keyboard plugged in is picked up within 3s.\n   Keys typed over SSH, through remote desktop or into a virtual machine's host never reach /dev/input\n"
+            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but this machine has no input devices: a keyboard plugged in is picked up within 3s.\n   Keys typed over SSH, through remote desktop or into a virtual machine's host never reach /dev/input\n⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n🛑 Press Ctrl+C to exit\n"
       - id: term
         do: desk.signal
         on: daemon
@@ -182,7 +182,7 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains:
-            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but no keyboard is connected yet: one plugged in is picked up within 3s\n"
+            $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through /dev/input, but no keyboard is connected yet: one plugged in is picked up within 3s\n⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n🛑 Press Ctrl+C to exit\n"
       - id: term
         do: desk.signal
         on: daemon

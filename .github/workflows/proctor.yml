@@ -18,7 +18,8 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.10"
+  PROCTOR_SERIES: "0.13"
+  PROCTOR_INSTANCES: "4"
   OWNER: bezmoradi
 
 jobs:
@@ -154,7 +155,7 @@ jobs:
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
           fi
-          "$PROCTOR_BIN/proctor" run --authoritative --github-event --base-environment --config proctor/proctor.yaml --no-progress \
+          "$PROCTOR_BIN/proctor" run --authoritative --github-event --config proctor/proctor.yaml --no-progress --instances "$PROCTOR_INSTANCES" \
             --environment-var "T2_PROCTOR_PROGRAM=$RUNNER_TEMP/subject/t2" --environment-var "T2_PROCTOR_PROGRAM_SHA256=$BUILT" \
             --environment-var T2_PROCTOR_SIM_BIND=0.0.0.0 \
             --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"

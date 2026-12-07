@@ -69,7 +69,6 @@ jobs:
           echo "Proctor's run $url for $GITHUB_SHA passed, its $VERDICT job included."
 
   version:
-    needs: proctor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -218,7 +217,7 @@ jobs:
           retention-days: 1
 
   assemble:
-    needs: [version, linux, darwin]
+    needs: [proctor, version, linux, darwin]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

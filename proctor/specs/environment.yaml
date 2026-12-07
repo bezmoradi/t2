@@ -1,0 +1,593 @@
+scenarios:
+  - id: ENV-001
+    name: with a monitor of an output as the default source, t2 warns at startup that it would record what the computer plays
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: default-before
+        do: desk.run
+        with: { command: default-source }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "desk_mic\n" } }
+      - id: monitor-as-default
+        do: desk.run
+        with: { command: default-to-monitor }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: default-after
+        do: desk.run
+        with: { command: default-source }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "mic.monitor\n" } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  the default input is mic.monitor, a monitor of an output, which records what the computer plays, not your voice: choose a microphone in your desktop's sound settings (or pavucontrol)\n🛑 Press Ctrl+C to exit\n" }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: restore-default
+        do: desk.run
+        with: { command: default-to-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-002
+    name: with only monitors of outputs and no microphone, t2 warns at startup that there is no microphone
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: sources-before
+        do: desk.run
+        with: { command: sound-sources }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\tdesk_mic\t.*" }
+        save: { sources_before: $.stdout_text }
+      - id: remove-microphone
+        do: desk.run
+        with: { command: remove-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sources-after
+        do: desk.run
+        with: { command: sound-sources }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "[0-9]+\tmic\\.monitor\tmodule-null-sink\\.c\t[^\n]*\n" }
+          differs: { $.stdout_text: "${sources_before}" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  no microphone found: the sound server has only monitors of outputs (mic.monitor), which record what the computer plays, not your voice. Connect a microphone\n🛑 Press Ctrl+C to exit\n" }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: restore-microphone
+        do: desk.run
+        with: { command: restore-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: restore-default
+        do: desk.run
+        with: { command: default-to-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-003
+    name: when the sound server can't be reached, t2 says at startup that it cannot record, with pactl's reason
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-without-sound-server, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  cannot reach the sound server, so t2 cannot record (pactl: Connection failure: Connection refused)\n🛑 Press Ctrl+C to exit\n" }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-004
+    name: outside WSL, with a /dev/input event node t2 isn't allowed to open, t2 stops at startup and says to join the input group
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clean-input
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+      - id: add-event-node
+        do: desk.run
+        with: { command: add-event-node }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: deny-event-node
+        do: desk.run
+        with: { command: deny-event-node }
+        expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
+      - id: event-node-only
+        do: desk.run
+        with: { command: input-devices }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        expect: { equal: { $.started: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.exited: true
+            $.exit_code: 1
+            $.stdout_text: "⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n"
+          contains:
+            $.stderr_text: "Daemon error: failed to start hotkey: cannot read the keyboard: /dev/input needs the input group.\n   On Wayland the compositor shows other programs no keys, so t2 reads the key state from the kernel.\n   Run: sudo usermod -aG input $USER, then log out and back in.\n   Note that every program you run can then read the keyboard, not only t2\n"
+    cleanup:
+      - id: clear-input
+        do: desk.run
+        with: { command: clear-input }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-005
+    name: without xdotool, t2 warns at startup, and a dictation is copied to the clipboard and reported as copied, not pasted
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Copied ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-without-xdotool, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  xdotool not found, so transcripts are copied but not pasted: install xdotool, or press Ctrl+V yourself\n🛑 Press Ctrl+C to exit\n" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: reported
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "📋 Copied to the clipboard - press Ctrl+V to paste\n   Copied ${run.id}.\n" }
+          excludes: { $.stdout_text: "Paste failed" }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Copied ${run.id}." } }
+      - id: session
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-006
+    name: without parecord, t2 warns at startup, and a hold says recording could not start and opens no session
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: unanswered
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-without-parecord, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  audio capture needs parecord: install pulseaudio-utils (Debian, Ubuntu, Fedora) or libpulse (Arch); it works with PipeWire as well as PulseAudio\n🛑 Press Ctrl+C to exit\n" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: refused
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ Could not start recording: audio capture needs parecord: install pulseaudio-utils (Debian, Ubuntu, Fedora) or libpulse (Arch); it works with PipeWire as well as PulseAudio\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: opened-nothing
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-007
+    name: with the microphone suspended, a hold says the microphone delivered no audio and ends the session it opened
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: unanswered
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
+        expect: { equal: { $.active: true } }
+      - id: microphone-active
+        do: desk.run
+        with: { command: sound-sources }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\tdesk_mic\t[^\n]*\t(?:IDLE|RUNNING)\n.*" }
+        save: { sources_before: $.stdout_text }
+      - id: suspend-microphone
+        do: desk.run
+        with: { command: suspend-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: suspended
+        do: desk.run
+        with: { command: sound-sources }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\tdesk_mic\t[^\n]*\tSUSPENDED\n.*" }
+          differs: { $.stdout_text: "${sources_before}" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: no-audio
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ The microphone delivered no audio - check the input device in your desktop's sound settings (or pavucontrol)\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: session-ended
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].matched": [], "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
+          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: resume-microphone
+        do: desk.run
+        with: { command: resume-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-008
+    name: without -v, a dictation pastes and t2 prints no diagnostics
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Quiet ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-quiet, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: reported
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "✅ Pasted to active application\n   Quiet ${run.id}.\n" }
+          excludes: { $.stdout_text: "[v]" }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Quiet ${run.id}." } }
+      - id: session
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-009
+    name: a hold plays a start beep and a stop beep on the sound server
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: listen
+        do: desk.start
+        timeout: 30s
+        as: sound
+        with: { command: sound-events }
+        expect: { equal: { $.started: true } }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: unanswered
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: silent
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }] }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500 }
+      - id: skipped
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 200ms }
+        expect: { contains: { $.stdout_text: "🔇 No speech detected - skipped" } }
+      - id: two-beeps
+        do: desk.output
+        on: sound
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: "(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*" }
+      - id: session-ended
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

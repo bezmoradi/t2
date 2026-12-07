@@ -5,3 +5,10 @@ specifications:
   - { id: refusals, path: specs/refusals.yaml }
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }
+  - { id: capture, path: specs/capture.yaml }
+  - { id: sessions, path: specs/sessions.yaml }
+  - { id: environment, path: specs/environment.yaml }
+  - { id: watchdog, path: specs/watchdog.yaml }
+  - { id: signals, path: specs/signals.yaml }
+  - { id: config, path: specs/config.yaml }
+  - { id: hotkeys, path: specs/hotkeys.yaml }

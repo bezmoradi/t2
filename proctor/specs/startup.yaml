@@ -7,7 +7,7 @@ scenarios:
         timeout: 30s
         with: { command: t2-version }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "T2 (Talk to Text) v1.4.2-rc.1\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "T2 (Talk to Text) v1.4.2\n", $.stderr_text: "" }
       - id: no-config-folder
         do: files.read
         with: { root: home, path: .config/t2 }

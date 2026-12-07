@@ -63,7 +63,7 @@ scenarios:
         with: { root: home, path: .config/t2/last-recording.wav }
         expect:
           equal: { $.exists: true, $.mode: "0600" }
-          at_least: { $.size: 32044 }
+          at_least: { $.size: 40044 }
       - id: nothing-pasted
         do: desktop.text
         with: { window: entry }

@@ -88,8 +88,8 @@ scenarios:
             $.entries[0].closed_by: server
             $.entries[0].close_code: 1000
           any: { "$.entries[0].messages": { json: { type: Terminate } } }
-          at_least: { "$.entries[0].min_binary_bytes": 1600, "$.entries[0].binary_bytes": 16000 }
-          at_most: { "$.entries[0].max_binary_bytes": 32000 }
+          at_least: { "$.entries[0].min_binary_bytes": 1920, "$.entries[0].binary_bytes": 40000 }
+          at_most: { "$.entries[0].max_binary_bytes": 25600 }
       - id: no-saved-recording
         do: files.read
         with: { root: home, path: .config/t2/last-recording.wav }
@@ -201,7 +201,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: DIC-003
-    name: control characters and bidi overrides from the server never reach the pasted text
+    name: control characters, DEL, C1 controls, bidi overrides and isolates from the server never reach the pasted text, and non-ASCII text arrives intact
     steps:
       - id: clean-start
         do: desk.run
@@ -212,7 +212,7 @@ scenarios:
       - id: script
         do: stream.script
         as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Safe\u001b[2J text\u202e ${run.id}\r\nend" } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Safe\u001b[2J text\u202e ${run.id}\r\nend\u007f \u0085\u009b31mCafé\u2066 – naïve\u2067\u2068\u2069 日本" } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start-app
@@ -249,14 +249,18 @@ scenarios:
         with: { window: entry }
         eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.found: true, $.text: "Safe[2J text ${run.id}  end" }
-          any: { $.nodes: { role: text, editable: true, text: "Safe[2J text ${run.id}  end" } }
+          equal: { $.found: true, $.text: "Safe[2J text ${run.id}  end 31mCafé – naïve 日本" }
+          any: { $.nodes: { role: text, editable: true, text: "Safe[2J text ${run.id}  end 31mCafé – naïve 日本" } }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Safe[2J text ${run.id}  end 31mCafé – naïve 日本" } }
       - id: printed-clean
         do: desk.output
         on: daemon
         eventually: { within: 5s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "✅ Pasted to active application\n   Safe[2J text ${run.id}  end\n" }
+          contains: { $.stdout_text: "✅ Pasted to active application\n   Safe[2J text ${run.id}  end 31mCafé – naïve 日本\n" }
           excludes: { $.stdout_text: "\u001b" }
       - id: session
         do: stream.received
@@ -314,7 +318,7 @@ scenarios:
         with: { root: home, path: .config/t2/last-recording.wav }
         expect:
           equal: { $.exists: true, $.mode: "0600" }
-          at_least: { $.size: 32044 }
+          at_least: { $.size: 40044 }
       - id: session
         do: stream.received
         with: { after: "${mark}", where: { $.route: stream } }

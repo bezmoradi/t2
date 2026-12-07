@@ -1,7 +1,7 @@
 project: proctor-adopt-t2
 manifest: manifest.yaml
 requires:
-  proctor: "0.10"
+  proctor: "0.13"
 time_limits: { max_call: 60s }
 protected_owners: ["@bezmoradi"]
 environment:
@@ -21,7 +21,7 @@ drivers:
           args: [-v]
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME, CI, GITHUB_ACTIONS]
           grace: 5s
           start: true
         t2-version:
@@ -71,6 +71,203 @@ drivers:
           kind: act
           targets: [input]
           destructive: true
+        plant-recording:
+          program: /usr/bin/install
+          args: [-m, "644", /dev/null, /home/desk/.config/t2/last-recording.wav]
+          kind: act
+          targets: [recording]
+        recording-state:
+          program: /usr/bin/stat
+          args: [-c, "%a %s", /home/desk/.config/t2/last-recording.wav]
+          kind: observe
+          targets: [recording]
+        deny-event-node:
+          program: /bin/chmod
+          args: ["000", /dev/input/event0]
+          kind: act
+          targets: [input]
+        t2-quiet:
+          program: /opt/t2/t2
+          args: []
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-xdotool:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-xdotool }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-parecord:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-parecord }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-sound-server:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PULSE_SERVER: "unix:/tmp/desk/no-sound-server" }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-wedging:
+          program: /opt/t2/t2
+          args: [-v]
+          extra_args: 1
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/wedge:/usr/bin" }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, T2_RESTART_TIMES, DESK_WEDGES, DESK_WEDGE_SECONDS]
+          grace: 5s
+          start: true
+        sound-sources:
+          program: /usr/bin/pactl
+          args: [list, short, sources]
+          kind: observe
+          targets: [sound]
+        default-source:
+          program: /usr/bin/pactl
+          args: [get-default-source]
+          kind: observe
+          targets: [sound]
+        sound-events:
+          program: /usr/bin/pactl
+          args: [subscribe]
+          kind: act
+          targets: [sound]
+          grace: 1s
+          start: true
+        default-to-monitor:
+          program: /usr/bin/pactl
+          args: [set-default-source, mic.monitor]
+          kind: act
+          targets: [sound]
+        default-to-microphone:
+          program: /usr/bin/pactl
+          args: [set-default-source, desk_mic]
+          kind: act
+          targets: [sound]
+        remove-microphone:
+          program: /usr/bin/pactl
+          args: [unload-module, module-remap-source]
+          kind: act
+          targets: [sound]
+          destructive: true
+        restore-microphone:
+          program: /usr/bin/pactl
+          args: [load-module, module-remap-source, master=mic.monitor, source_name=desk_mic]
+          kind: act
+          targets: [sound]
+        suspend-microphone:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "1"]
+          kind: act
+          targets: [sound]
+        resume-microphone:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "0"]
+          kind: act
+          targets: [sound]
+        t2-in-home:
+          program: /opt/t2/t2
+          args: [-v]
+          dir: /home/desk
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-in-own-session:
+          program: /usr/bin/setsid
+          args: [-w, /opt/t2/t2, -v]
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-show-config:
+          program: /opt/t2/t2
+          args: [--show-config]
+          kind: observe
+          targets: [config]
+          step_env: [ASSEMBLYAI_API_KEY]
+        t2-reset-key:
+          program: /opt/t2/t2
+          args: [-v, --reset-key]
+          kind: act
+          targets: [daemon, config]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        hold-keys:
+          program: /usr/bin/xdotool
+          args: [keydown, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+        release-keys:
+          program: /usr/bin/xdotool
+          args: [keyup, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+        microphone-processes:
+          program: /usr/bin/pgrep
+          args: [-c, -x, parecord]
+          kind: observe
+          targets: [microphone]
+        kill-t2:
+          program: /usr/bin/pkill
+          args: [-KILL, -x, t2]
+          kind: act
+          targets: [daemon, microphone]
+          destructive: true
+        stop-microphone:
+          program: /bin/sh
+          args: [-c, "pkill -KILL -x parecord || true"]
+          kind: act
+          targets: [microphone]
+          destructive: true
+        suspend-microphone-source:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "1"]
+          kind: act
+          targets: [microphone]
+        resume-microphone-source:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "0"]
+          kind: act
+          targets: [microphone]
+        write-dotenv:
+          program: /usr/bin/tee
+          args: [/home/desk/.env]
+          kind: act
+          targets: [dotenv]
+        remove-dotenv:
+          program: /bin/rm
+          args: [-f, /home/desk/.env]
+          kind: act
+          targets: [dotenv]
+          destructive: true
+        hold-right-ctrl-shift:
+          program: /usr/bin/python3
+          args: [-c, "from Xlib import display, X, XK; from Xlib.ext import xtest; d = display.Display(); names = {d.keysym_to_keycode(XK.string_to_keysym(n)): n for n in ('Control_L', 'Control_R', 'Shift_L', 'Shift_R')}; [xtest.fake_input(d, X.KeyPress, d.keysym_to_keycode(XK.string_to_keysym(n))) for n in ('Control_R', 'Shift_R')]; d.sync(); m = d.query_keymap(); print(' '.join(names.get(k, str(k)) for k in range(8, 256) if m[k // 8] >> (k % 8) & 1))"]
+          kind: act
+          targets: [daemon]
+        release-right-ctrl-shift:
+          program: /usr/bin/python3
+          args: [-c, "from Xlib import display, X, XK; from Xlib.ext import xtest; d = display.Display(); names = {d.keysym_to_keycode(XK.string_to_keysym(n)): n for n in ('Control_L', 'Control_R', 'Shift_L', 'Shift_R')}; [xtest.fake_input(d, X.KeyRelease, d.keysym_to_keycode(XK.string_to_keysym(n))) for n in ('Shift_R', 'Control_R')]; d.sync(); m = d.query_keymap(); print(' '.join(names.get(k, str(k)) for k in range(8, 256) if m[k // 8] >> (k % 8) & 1))"]
+          kind: act
+          targets: [daemon]
   desktop:
     official: desktop
     policy:
@@ -94,6 +291,9 @@ relations:
   - act: { driver: desk, target: entry }
     shows:
       - { driver: desktop, target: display/window/entry }
+  - act: { driver: desk, target: dotenv }
+    shows:
+      - { driver: files, target: root/home }
 invariants:
   - id: no-t2-running
     do: desk.run
@@ -105,3 +305,8 @@ invariants:
     with: {}
     expect:
       none: { $.entries: { open: true } }
+  - id: no-dropped-session
+    do: stream.received
+    with: {}
+    expect:
+      none: { $.entries: { closed_by: dropped } }

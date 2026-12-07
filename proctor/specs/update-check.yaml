@@ -25,12 +25,19 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.2-rc.1). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.2). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+      - id: announced-once
+        do: desk.output
+        on: daemon
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s)[^|]*\\|[^|]*" }
       - id: one-request
         do: github.received
         with: { after: "${mark}", where: { $.route: latest_release } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.4.2-rc.1], "$.entries[0].headers.accept": [application/vnd.github+json] }
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.4.2], "$.entries[0].headers.accept": [application/vnd.github+json] }
     cleanup:
       - id: reset
         do: desk.run
@@ -104,6 +111,363 @@ scenarios:
         with: { after: "${mark}" }
         consistently: { for: 6s, every: 500ms }
         expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-004
+    name: an error response, a prerelease, a tag that isn't a plain vMAJOR.MINOR.PATCH, and a version that isn't newer are never announced
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: answers
+        do: github.respond
+        as: unannounced
+        with:
+          route: latest_release
+          for: 2m
+          answers:
+            - { status: 500, json: { tag_name: v9.9.9, draft: false, prerelease: false } }
+            - { json: { tag_name: v9.9.9, draft: false, prerelease: true } }
+            - { json: { tag_name: v9.9.9-rc.1, draft: false, prerelease: false } }
+            - { json: { tag_name: v9.9, draft: false, prerelease: false } }
+            - { json: { tag_name: "v9.9.9\u001b[31m", draft: false, prerelease: false } }
+            - { json: { tag_name: v1.4.2, draft: false, prerelease: false } }
+            - { json: { tag_name: v1.0.0, draft: false, prerelease: false } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-error-status
+        do: desk.start
+        timeout: 30s
+        as: error_status
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-error-status
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true, "$.entries[0].status": 500 } }
+      - id: quiet-error-status
+        do: desk.output
+        on: error_status
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-error-status
+        do: desk.signal
+        on: error_status
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-error-status
+        do: desk.output
+        on: error_status
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-prerelease
+        do: desk.start
+        timeout: 30s
+        as: prerelease
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-prerelease
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[1].fault": true, "$.entries[1].status": 200 } }
+      - id: quiet-prerelease
+        do: desk.output
+        on: prerelease
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-prerelease
+        do: desk.signal
+        on: prerelease
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-prerelease
+        do: desk.output
+        on: prerelease
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-prerelease-tag
+        do: desk.start
+        timeout: 30s
+        as: prerelease_tag
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-prerelease-tag
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 3, $.unmatched: 0, "$.entries[2].fault": true, "$.entries[2].status": 200 } }
+      - id: quiet-prerelease-tag
+        do: desk.output
+        on: prerelease_tag
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-prerelease-tag
+        do: desk.signal
+        on: prerelease_tag
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-prerelease-tag
+        do: desk.output
+        on: prerelease_tag
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-short-tag
+        do: desk.start
+        timeout: 30s
+        as: short_tag
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-short-tag
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 4, $.unmatched: 0, "$.entries[3].fault": true, "$.entries[3].status": 200 } }
+      - id: quiet-short-tag
+        do: desk.output
+        on: short_tag
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-short-tag
+        do: desk.signal
+        on: short_tag
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-short-tag
+        do: desk.output
+        on: short_tag
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-escape-tag
+        do: desk.start
+        timeout: 30s
+        as: escape_tag
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-escape-tag
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 5, $.unmatched: 0, "$.entries[4].fault": true, "$.entries[4].status": 200 } }
+      - id: quiet-escape-tag
+        do: desk.output
+        on: escape_tag
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-escape-tag
+        do: desk.signal
+        on: escape_tag
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-escape-tag
+        do: desk.output
+        on: escape_tag
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-same-version
+        do: desk.start
+        timeout: 30s
+        as: same_version
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-same-version
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 6, $.unmatched: 0, "$.entries[5].fault": true, "$.entries[5].status": 200 } }
+      - id: quiet-same-version
+        do: desk.output
+        on: same_version
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-same-version
+        do: desk.signal
+        on: same_version
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-same-version
+        do: desk.output
+        on: same_version
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+      - id: start-older-version
+        do: desk.start
+        timeout: 30s
+        as: older_version
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked-older-version
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 7, $.unmatched: 0, "$.entries[6].fault": true, "$.entries[6].status": 200 } }
+      - id: quiet-older-version
+        do: desk.output
+        on: older_version
+        never: { for: 1s, every: 200ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: stop-older-version
+        do: desk.signal
+        on: older_version
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-older-version
+        do: desk.output
+        on: older_version
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Daemon Started" }
+          excludes: { $.stdout_text: "is available" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-005
+    name: an answer slower than the 5 s client timeout is never announced
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: slow
+        do: github.respond
+        as: slow
+        with: { route: latest_release, answers: [{ json: { tag_name: v9.9.9, draft: false, prerelease: false }, delay: 6s }], for: 2m }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true } }
+      - id: not-announced
+        do: desk.output
+        on: daemon
+        never: { for: 7s, every: 250ms }
+        expect: { contains: { $.stdout_text: "is available" } }
+      - id: gave-up
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        expect: { equal: { $.count: 1, "$.entries[0].status": 0 } }
+      - id: still-running
+        do: desk.output
+        on: daemon
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "Daemon Started" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-006
+    name: CI or GITHUB_ACTIONS set makes no request at all
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: {}
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-ci
+        do: desk.start
+        timeout: 30s
+        as: ci
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, CI: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready-ci
+        do: desk.output
+        on: ci
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: no-request-ci
+        do: github.received
+        with: { after: "${mark}" }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+      - id: stop-ci
+        do: desk.signal
+        on: ci
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-ci
+        do: desk.output
+        on: ci
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+      - id: start-github-actions
+        do: desk.start
+        timeout: 30s
+        as: github_actions
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, GITHUB_ACTIONS: "true" } }
+        expect: { equal: { $.started: true } }
+      - id: ready-github-actions
+        do: desk.output
+        on: github_actions
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: no-request-github-actions
+        do: github.received
+        with: { after: "${mark}" }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+      - id: stop-github-actions
+        do: desk.signal
+        on: github_actions
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped-github-actions
+        do: desk.output
+        on: github_actions
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
     cleanup:
       - id: reset
         do: desk.run

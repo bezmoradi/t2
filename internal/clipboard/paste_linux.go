@@ -122,7 +122,7 @@ func CopyText(text string) error {
 	return fmt.Errorf("failed to copy to clipboard: %v", errors.Join(errs...))
 }
 
-func PasteOnce(text string) error {
+func PasteOnce(text string, _ func(string)) error {
 	if waylandSession() {
 		return copyThenType(text)
 	}

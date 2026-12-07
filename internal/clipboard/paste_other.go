@@ -15,4 +15,4 @@ func Limitation() string {
 
 func CopyText(text string) error { return fmt.Errorf("failed to copy to clipboard: %s", Limitation()) }
 
-func PasteOnce(text string) error { return CopyText(text) }
+func PasteOnce(text string, _ func(string)) error { return CopyText(text) }

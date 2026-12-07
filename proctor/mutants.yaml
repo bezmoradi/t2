@@ -159,3 +159,146 @@
     - file: internal/app/daemon.go
       find: "\tcase !transcript.LastTurnFormatted:\n"
       replace: "\tcase false:\n"
+- id: M-60
+  title: the update check announces the tag of an error response
+  killed_by: [UPD-004]
+  edits:
+    - file: internal/version/checker.go
+      find: "if res.StatusCode != http.StatusOK {"
+      replace: "if false {"
+- id: M-61
+  title: a release marked as a prerelease is announced
+  killed_by: [UPD-004]
+  edits:
+    - file: internal/version/checker.go
+      find: "err != nil || release.Draft || release.Prerelease {"
+      replace: "err != nil || release.Draft {"
+- id: M-62
+  title: a tag that isn't a plain vMAJOR.MINOR.PATCH is announced
+  killed_by: [UPD-004]
+  edits:
+    - file: internal/version/checker.go
+      find: "if !isReleaseTag(release.TagName) || semver.Compare(release.TagName, VERSION) <= 0 {"
+      replace: "if semver.Compare(release.TagName, VERSION) <= 0 {"
+- id: M-63
+  title: the installed version itself is announced as an update
+  killed_by: [UPD-004]
+  edits:
+    - file: internal/version/checker.go
+      find: "semver.Compare(release.TagName, VERSION) <= 0 {"
+      replace: "semver.Compare(release.TagName, VERSION) < 0 {"
+- id: M-64
+  title: the update check waits longer than 5 s for the release
+  killed_by: [UPD-005]
+  edits:
+    - file: internal/version/checker.go
+      find: "var updateCheckClient = &http.Client{Timeout: 5 * time.Second}"
+      replace: "var updateCheckClient = &http.Client{Timeout: 10 * time.Second}"
+- id: M-65
+  title: CI no longer turns the update check off
+  killed_by: [UPD-006]
+  edits:
+    - file: internal/version/checker.go
+      find: '[]string{"T2_NO_UPDATE_CHECK", "CI", "GITHUB_ACTIONS"}'
+      replace: '[]string{"T2_NO_UPDATE_CHECK", "GITHUB_ACTIONS"}'
+- id: M-66
+  title: GITHUB_ACTIONS no longer turns the update check off
+  killed_by: [UPD-006]
+  edits:
+    - file: internal/version/checker.go
+      find: '[]string{"T2_NO_UPDATE_CHECK", "CI", "GITHUB_ACTIONS"}'
+      replace: '[]string{"T2_NO_UPDATE_CHECK", "CI"}'
+- id: M-67
+  title: the update notice is printed twice
+  killed_by: [UPD-001]
+  edits:
+    - file: internal/version/checker.go
+      find: "_, _ = io.WriteString(w, notice)"
+      replace: "_, _ = io.WriteString(w, notice+notice)"
+- id: M-68
+  title: startup no longer warns about the sound server or the clipboard tools
+  killed_by: [ENV-001, ENV-002, ENV-003, ENV-005, ENV-006, KBD-001, KBD-002]
+  edits:
+    - file: internal/audio/pulse_linux.go
+      find: "func Limitation() string {\n\tif !installed(\"parecord\") {"
+      replace: "func Limitation() string {\n\tif true {\n\t\treturn \"\"\n\t}\n\tif !installed(\"parecord\") {"
+    - file: internal/clipboard/paste_linux.go
+      find: "func Limitation() string {\n\ttools := copyTools()"
+      replace: "func Limitation() string {\n\tif true {\n\t\treturn \"\"\n\t}\n\ttools := copyTools()"
+- id: M-69
+  title: when the hotkey can't start, the startup warnings are lost
+  killed_by: [KBD-001, KBD-002, ENV-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tprintWarnings()\n\t\treturn fmt.Errorf(\"failed to start hotkey: %v\", err)"
+      replace: "\t\treturn fmt.Errorf(\"failed to start hotkey: %v\", err)"
+- id: M-70
+  title: a refused /dev/input node no longer says the input group is needed
+  killed_by: [ENV-004]
+  edits:
+    - file: internal/hotkeys/evdev_linux.go
+      find: "needsInputGroup := len(k.keyboardsByPath) == 0 && permissionDenied > 0"
+      replace: "needsInputGroup := false && permissionDenied > 0"
+- id: M-71
+  title: without xdotool, t2 still tries the keystroke and reports a failure
+  killed_by: [ENV-005]
+  edits:
+    - file: internal/clipboard/paste_linux.go
+      find: "\tif !xdotoolCtrlV.available() {\n\t\treturn fmt.Errorf(\"%w (xdotool is not installed)\", ErrCopiedOnly)\n\t}\n"
+      replace: ""
+- id: M-72
+  title: a recording with no audio at all is reported as silence
+  killed_by: [ENV-007]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tcase outcome.Chunks == 0:"
+      replace: "\tcase false:"
+- id: M-73
+  title: diagnostics are printed without -v
+  killed_by: [ENV-008]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !d.verbose {\n\t\treturn\n\t}\n\tfmt.Printf(\"   [v] \""
+      replace: "\tfmt.Printf(\"   [v] \""
+- id: M-74
+  title: holds play no beeps
+  killed_by: [ENV-009]
+  edits:
+    - file: internal/audio/beep_linux.go
+      find: "func PlayBeep(beepType string) {\n"
+      replace: "func PlayBeep(beepType string) {\n\tif true {\n\t\treturn\n\t}\n"
+- id: M-75
+  title: the restarted t2 runs with --reset-key again
+  killed_by: [WDG-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if i > 0 && strings.HasPrefix(arg, \"-\") && name == \"reset-key\" {"
+      replace: "if false && i > 0 && strings.HasPrefix(arg, \"-\") && name == \"reset-key\" {"
+- id: M-76
+  title: the instance lock is inherited across the restart, so the restarted t2 refuses itself
+  killed_by: [WDG-001]
+  edits:
+    - file: internal/app/lock_unix.go
+      find: "\t\treturn nil, fmt.Errorf(\"locking %s: %w\", path, err)\n\t}\n\treturn f, nil"
+      replace: "\t\treturn nil, fmt.Errorf(\"locking %s: %w\", path, err)\n\t}\n\tsyscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_SETFD, 0)\n\treturn f, nil"
+- id: M-77
+  title: t2 restarts itself without limit
+  killed_by: [WDG-002]
+  edits:
+    - file: internal/app/daemon.go
+      find: "restartLimit  = 3"
+      replace: "restartLimit  = 4"
+- id: M-78
+  title: a restart isn't counted for the restarted t2, so it never reaches the limit
+  killed_by: [WDG-002]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if err := recordRestartForNextImage(append(recent, now.Unix())); err != nil {"
+      replace: "if err := recordRestartForNextImage(recent); err != nil {"
+- id: M-79
+  title: t2 restarts even when the microphone closed within the grace period
+  killed_by: [WDG-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\t\tif !audio.Wedged() {"
+      replace: "\t\t\tif false {"

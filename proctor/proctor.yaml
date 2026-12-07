@@ -21,7 +21,7 @@ drivers:
           args: [-v]
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME, CI, GITHUB_ACTIONS]
           grace: 5s
           start: true
         t2-version:
@@ -81,6 +81,104 @@ drivers:
           args: [-c, "%a %s", /home/desk/.config/t2/last-recording.wav]
           kind: observe
           targets: [recording]
+        deny-event-node:
+          program: /bin/chmod
+          args: ["000", /dev/input/event0]
+          kind: act
+          targets: [input]
+        t2-quiet:
+          program: /opt/t2/t2
+          args: []
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-xdotool:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-xdotool }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-parecord:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-parecord }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-without-sound-server:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PULSE_SERVER: "unix:/tmp/desk/no-sound-server" }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-wedging:
+          program: /opt/t2/t2
+          args: [-v]
+          extra_args: 1
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/wedge:/usr/bin" }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, T2_RESTART_TIMES, DESK_WEDGES, DESK_WEDGE_SECONDS]
+          grace: 5s
+          start: true
+        sound-sources:
+          program: /usr/bin/pactl
+          args: [list, short, sources]
+          kind: observe
+          targets: [sound]
+        default-source:
+          program: /usr/bin/pactl
+          args: [get-default-source]
+          kind: observe
+          targets: [sound]
+        sound-events:
+          program: /usr/bin/pactl
+          args: [subscribe]
+          kind: act
+          targets: [sound]
+          grace: 1s
+          start: true
+        default-to-monitor:
+          program: /usr/bin/pactl
+          args: [set-default-source, mic.monitor]
+          kind: act
+          targets: [sound]
+        default-to-microphone:
+          program: /usr/bin/pactl
+          args: [set-default-source, desk_mic]
+          kind: act
+          targets: [sound]
+        remove-microphone:
+          program: /usr/bin/pactl
+          args: [unload-module, module-remap-source]
+          kind: act
+          targets: [sound]
+          destructive: true
+        restore-microphone:
+          program: /usr/bin/pactl
+          args: [load-module, module-remap-source, master=mic.monitor, source_name=desk_mic]
+          kind: act
+          targets: [sound]
+        suspend-microphone:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "1"]
+          kind: act
+          targets: [sound]
+        resume-microphone:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "0"]
+          kind: act
+          targets: [sound]
   desktop:
     official: desktop
     policy:

@@ -1,0 +1,8 @@
+#!/bin/sh
+wedges=/home/desk/.config/t2/wedges
+mkdir -p "$wedges"
+if [ "$(find "$wedges" -type f | wc -l)" -lt "${DESK_WEDGES:-1}" ]; then
+	mktemp "$wedges/wedge.XXXXXX" >/dev/null
+	sleep "${DESK_WEDGE_SECONDS:-600}" &
+fi
+exec /usr/bin/parecord "$@"

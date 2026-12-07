@@ -7,3 +7,5 @@ specifications:
   - { id: keyboard, path: specs/keyboard.yaml }
   - { id: capture, path: specs/capture.yaml }
   - { id: sessions, path: specs/sessions.yaml }
+  - { id: environment, path: specs/environment.yaml }
+  - { id: watchdog, path: specs/watchdog.yaml }

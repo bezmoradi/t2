@@ -1,0 +1,266 @@
+scenarios:
+  - id: WDG-001
+    name: when parecord won't close, t2 still pastes, restarts itself 10 s later without --reset-key, keeps its lock and dictates again
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Wedged ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-wedging, args: [--reset-key], env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", DESK_WEDGES: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "🔄 Saved API key removed.\n⚠️  ASSEMBLYAI_API_KEY is still set in your environment and will be used instead.\n🎤 T2 - Voice-to-Text Daemon Started\n" } }
+      - id: wedge
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: pasted
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Wedged ${run.id}.\n\n⚠️  The microphone did not shut down (parecord hang). Restarting t2 in 10s unless it recovers...\n\n" } }
+      - id: restarted
+        do: desk.output
+        on: daemon
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "⚠️  The microphone did not shut down (parecord hang). Restarting t2 in 10s unless it recovers...\n\n🔁 The audio layer hung inside parecord. Restarting t2 automatically...\n\n🎤 T2 - Voice-to-Text Daemon Started\n" }
+          matches: { $.stdout_text: "(?s)[^🔄]*🔄[^🔄]*" }
+      - id: one-t2
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: dictate-again
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: pasted-again
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s).*Restarting t2 automatically\\.\\.\\.\n.*✅ Pasted to active application\n   Wedged ${run.id}\\.\n.*" }
+      - id: restarted-once
+        do: desk.output
+        on: daemon
+        consistently: { for: 1s, every: 250ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s)[^🔁]*🔁[^🔁]*" }
+      - id: sessions
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[1].closed_by": server, "$.entries[1].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: WDG-002
+    name: after 3 restarts in the last hour, t2 stops restarting itself and says to restart it by hand
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Stuck ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-wedging, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", DESK_WEDGES: "2", T2_RESTART_TIMES: "4102444800,4102444800" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: first-wedge
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: restarted
+        do: desk.output
+        on: daemon
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "⚠️  The microphone did not shut down (parecord hang). Restarting t2 in 10s unless it recovers...\n\n🔁 The audio layer hung inside parecord. Restarting t2 automatically...\n\n🎤 T2 - Voice-to-Text Daemon Started\n" }
+      - id: second-wedge
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: refused
+        do: desk.output
+        on: daemon
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ Pasted to active application\n   Stuck ${run.id}.\n\n⚠️  The microphone did not shut down (parecord hang). Restarting t2 in 10s unless it recovers...\n\n❌ The audio layer deadlocked again - 3 restarts in the last hour, so not restarting automatically any more.\n   Please restart t2 by hand, and report this if it keeps happening.\n" }
+          matches: { $.stdout_text: "(?s)[^🔁]*🔁[^🔁]*" }
+      - id: sessions
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[1].closed_by": server, "$.entries[1].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: WDG-003
+    name: when parecord closes late but within 10 s, t2 says the microphone recovered and doesn't restart
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Recovered ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-wedging, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", DESK_WEDGES: "1", DESK_WEDGE_SECONDS: "8" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: slow-close
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: recovered
+        do: desk.output
+        on: daemon
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ Pasted to active application\n   Recovered ${run.id}.\n\n⚠️  The microphone did not shut down (parecord hang). Restarting t2 in 10s unless it recovers...\n\n✅ The microphone shut down after all - no restart needed\n" }
+      - id: dictate-again
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: pasted-again
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s).*no restart needed\n.*✅ Pasted to active application\n   Recovered ${run.id}\\.\n.*" }
+      - id: never-restarted
+        do: desk.output
+        on: daemon
+        consistently: { for: 1s, every: 250ms }
+        expect:
+          equal: { $.exited: false }
+          excludes: { $.stdout_text: "Restarting t2 automatically" }
+          matches: { $.stdout_text: "(?s)[^🎤]*🎤[^🎤]*" }
+      - id: sessions
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[1].closed_by": server, "$.entries[1].close_code": 1000 } }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

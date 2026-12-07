@@ -1,7 +1,7 @@
 project: proctor-adopt-t2
 manifest: manifest.yaml
 requires:
-  proctor: "0.10"
+  proctor: "0.13"
 time_limits: { max_call: 60s }
 protected_owners: ["@bezmoradi"]
 environment:

@@ -25,12 +25,12 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.2-rc.1). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.2). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
       - id: one-request
         do: github.received
         with: { after: "${mark}", where: { $.route: latest_release } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.4.2-rc.1], "$.entries[0].headers.accept": [application/vnd.github+json] }
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.4.2], "$.entries[0].headers.accept": [application/vnd.github+json] }
     cleanup:
       - id: reset
         do: desk.run

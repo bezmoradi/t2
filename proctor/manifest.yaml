@@ -11,3 +11,4 @@ specifications:
   - { id: watchdog, path: specs/watchdog.yaml }
   - { id: signals, path: specs/signals.yaml }
   - { id: config, path: specs/config.yaml }
+  - { id: hotkeys, path: specs/hotkeys.yaml }

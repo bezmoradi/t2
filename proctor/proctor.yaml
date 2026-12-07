@@ -258,6 +258,16 @@ drivers:
           kind: act
           targets: [dotenv]
           destructive: true
+        hold-right-ctrl-shift:
+          program: /usr/bin/python3
+          args: [-c, "from Xlib import display, X, XK; from Xlib.ext import xtest; d = display.Display(); names = {d.keysym_to_keycode(XK.string_to_keysym(n)): n for n in ('Control_L', 'Control_R', 'Shift_L', 'Shift_R')}; [xtest.fake_input(d, X.KeyPress, d.keysym_to_keycode(XK.string_to_keysym(n))) for n in ('Control_R', 'Shift_R')]; d.sync(); m = d.query_keymap(); print(' '.join(names.get(k, str(k)) for k in range(8, 256) if m[k // 8] >> (k % 8) & 1))"]
+          kind: act
+          targets: [daemon]
+        release-right-ctrl-shift:
+          program: /usr/bin/python3
+          args: [-c, "from Xlib import display, X, XK; from Xlib.ext import xtest; d = display.Display(); names = {d.keysym_to_keycode(XK.string_to_keysym(n)): n for n in ('Control_L', 'Control_R', 'Shift_L', 'Shift_R')}; [xtest.fake_input(d, X.KeyRelease, d.keysym_to_keycode(XK.string_to_keysym(n))) for n in ('Shift_R', 'Control_R')]; d.sync(); m = d.query_keymap(); print(' '.join(names.get(k, str(k)) for k in range(8, 256) if m[k // 8] >> (k % 8) & 1))"]
+          kind: act
+          targets: [daemon]
   desktop:
     official: desktop
     policy:

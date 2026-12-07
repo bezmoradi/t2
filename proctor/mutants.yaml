@@ -400,3 +400,45 @@
     - file: internal/config/config.go
       find: "\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
       replace: "\tif dotenv, err := os.ReadFile(\".env\"); err == nil {\n\t\tfor _, line := range strings.Split(string(dotenv), \"\\n\") {\n\t\t\tif value, found := strings.CutPrefix(line, \"ASSEMBLYAI_API_KEY=\"); found {\n\t\t\t\tos.Setenv(\"ASSEMBLYAI_API_KEY\", value)\n\t\t\t}\n\t\t}\n\t}\n\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
+- id: M-20
+  title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
+  killed_by: [HOT-001]
+  edits:
+    - file: internal/hotkeys/simple.go
+      find: "\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
+      replace: "\t\tcase isPressed && !wasPressed && otherKeyDown():\n\t\t\tcontinue\n\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
+- id: M-21
+  title: Alt or Super held with Ctrl+Shift no longer rejects the hold on X11
+  killed_by: [HOT-002, HOT-003]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: " && !x11AnyDown(keys, k.altOrSuperKeycodes)"
+      replace: ""
+- id: M-22
+  title: only Alt rejects the hold, so Super with Ctrl+Shift records
+  killed_by: [HOT-003]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "for row := modifierRowMod1; row <= modifierRowMod5; row++ {"
+      replace: "for row := modifierRowMod1; row <= modifierRowMod1; row++ {"
+- id: M-23
+  title: only the first Control and Shift keycodes count, so Right Ctrl with Right Shift does nothing
+  killed_by: [HOT-004]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
+      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
+- id: M-24
+  title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
+  killed_by: [HOT-005]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tif previousDone != nil {\n\t\t\t<-previousDone\n\t\t}\n"
+      replace: "\t\t_ = previousDone\n"
+- id: M-25
+  title: a result is pasted while Ctrl+Shift is held again, instead of once the keys are up
+  killed_by: [HOT-006]
+  edits:
+    - file: internal/app/daemon.go
+      find: "keysStillHeld := capped || !d.waitKeysUp()"
+      replace: "keysStillHeld := capped"

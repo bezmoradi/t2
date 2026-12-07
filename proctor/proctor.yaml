@@ -71,6 +71,85 @@ drivers:
           kind: act
           targets: [input]
           destructive: true
+        t2-in-home:
+          program: /opt/t2/t2
+          args: [-v]
+          dir: /home/desk
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-in-own-session:
+          program: /usr/bin/setsid
+          args: [-w, /opt/t2/t2, -v]
+          kind: act
+          targets: [daemon]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-show-config:
+          program: /opt/t2/t2
+          args: [--show-config]
+          kind: observe
+          targets: [config]
+          step_env: [ASSEMBLYAI_API_KEY]
+        t2-reset-key:
+          program: /opt/t2/t2
+          args: [-v, --reset-key]
+          kind: act
+          targets: [daemon, config]
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        hold-keys:
+          program: /usr/bin/xdotool
+          args: [keydown, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+        release-keys:
+          program: /usr/bin/xdotool
+          args: [keyup, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+        microphone-processes:
+          program: /usr/bin/pgrep
+          args: [-c, -x, parecord]
+          kind: observe
+          targets: [microphone]
+        kill-t2:
+          program: /usr/bin/pkill
+          args: [-KILL, -x, t2]
+          kind: act
+          targets: [daemon, microphone]
+          destructive: true
+        stop-microphone:
+          program: /bin/sh
+          args: [-c, "pkill -KILL -x parecord || true"]
+          kind: act
+          targets: [microphone]
+          destructive: true
+        suspend-microphone-source:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "1"]
+          kind: act
+          targets: [microphone]
+        resume-microphone-source:
+          program: /usr/bin/pactl
+          args: [suspend-source, desk_mic, "0"]
+          kind: act
+          targets: [microphone]
+        write-dotenv:
+          program: /usr/bin/tee
+          args: [/home/desk/.env]
+          kind: act
+          targets: [dotenv]
+        remove-dotenv:
+          program: /bin/rm
+          args: [-f, /home/desk/.env]
+          kind: act
+          targets: [dotenv]
+          destructive: true
   desktop:
     official: desktop
     policy:
@@ -94,6 +173,9 @@ relations:
   - act: { driver: desk, target: entry }
     shows:
       - { driver: desktop, target: display/window/entry }
+  - act: { driver: desk, target: dotenv }
+    shows:
+      - { driver: files, target: root/home }
 invariants:
   - id: no-t2-running
     do: desk.run

@@ -89,3 +89,94 @@
     - file: internal/app/daemon.go
       find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.saveAudio(h.rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
+- id: M-40
+  title: Ctrl+C (SIGINT) no longer stops the daemon
+  killed_by: [SIG-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "signal.Notify(signals, os.Interrupt, syscall.SIGTERM)"
+      replace: "signal.Notify(signals, syscall.SIGTERM)"
+- id: M-41
+  title: parecord outlives a killed t2, so the microphone stays open
+  killed_by: [SIG-005]
+  edits:
+    - file: internal/audio/pulse_linux.go
+      find: "return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}"
+      replace: "return &syscall.SysProcAttr{}"
+- id: M-42
+  title: shutdown no longer waits for a dictation still being transcribed
+  killed_by: [SIG-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !d.waitIdle(shutdownWait) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
+      replace: "\tif !d.waitIdle(0) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
+- id: M-43
+  title: a second signal no longer makes t2 exit without waiting
+  killed_by: [SIG-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tcase <-signals:\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
+      replace: "\tcase <-make(chan os.Signal):\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
+- id: M-44
+  title: a hold in progress at shutdown is neither saved nor ended
+  killed_by: [SIG-002, SIG-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !stillListening {\n\t\td.saveHoldInterruptedByShutdown()\n\t}\n"
+      replace: "\tif !stillListening {\n\t\t_ = d\n\t}\n"
+- id: M-45
+  title: the saved key wins over ASSEMBLYAI_API_KEY
+  killed_by: [CFG-001]
+  edits:
+    - file: internal/config/config.go
+      find: "\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n\n\tconfig, err := LoadConfig()\n\tif err == nil && config.AssemblyAIKey != \"\" {\n\t\treturn config.AssemblyAIKey, nil\n\t}\n"
+      replace: "\tconfig, err := LoadConfig()\n\tif err == nil && config.AssemblyAIKey != \"\" {\n\t\treturn config.AssemblyAIKey, nil\n\t}\n\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
+- id: M-46
+  title: the saved key is never read back, so every start prompts again
+  killed_by: [CFG-001]
+  edits:
+    - file: internal/config/config.go
+      find: "if err == nil && config.AssemblyAIKey != \"\" {"
+      replace: "if false && err == nil && config.AssemblyAIKey != \"\" {"
+- id: M-47
+  title: --show-config prints the saved key in full
+  killed_by: [CFG-002]
+  edits:
+    - file: cmd/t2/main.go
+      find: "return key[:4] + \"…\" + key[len(key)-4:]"
+      replace: "return key"
+- id: M-48
+  title: --show-config no longer says the environment's key is used instead
+  killed_by: [CFG-002]
+  edits:
+    - file: cmd/t2/main.go
+      find: "\tfmt.Printf(\"🔑 AssemblyAI key: %s\\n\", maskKey(cfg.AssemblyAIKey))\n\tif os.Getenv(\"ASSEMBLYAI_API_KEY\") != \"\" {"
+      replace: "\tfmt.Printf(\"🔑 AssemblyAI key: %s\\n\", maskKey(cfg.AssemblyAIKey))\n\tif false {"
+- id: M-49
+  title: --reset-key says the key was removed but leaves it saved
+  killed_by: [CFG-003]
+  edits:
+    - file: cmd/t2/main.go
+      find: "if err := os.Remove(configPath); err != nil && !os.IsNotExist(err) {"
+      replace: "if err := os.Remove(configPath + \".gone\"); err != nil && !os.IsNotExist(err) {"
+- id: M-50
+  title: an empty key typed at the prompt is accepted
+  killed_by: [CFG-004]
+  edits:
+    - file: internal/config/config.go
+      find: "\tif apiKey == \"\" {\n\t\treturn \"\", fmt.Errorf(\"API key cannot be empty\")"
+      replace: "\tif false {\n\t\treturn \"\", fmt.Errorf(\"API key cannot be empty\")"
+- id: M-51
+  title: an implausible key confirmed with y is refused
+  killed_by: [CFG-004]
+  edits:
+    - file: internal/config/config.go
+      find: "confirmed := err == nil && (response == \"y\" || response == \"yes\")"
+      replace: "confirmed := err == nil && response == \"yes\""
+- id: M-52
+  title: the key is read from a .env file in the working folder
+  killed_by: [CFG-005]
+  edits:
+    - file: internal/config/config.go
+      find: "\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
+      replace: "\tif dotenv, err := os.ReadFile(\".env\"); err == nil {\n\t\tfor _, line := range strings.Split(string(dotenv), \"\\n\") {\n\t\t\tif value, found := strings.CutPrefix(line, \"ASSEMBLYAI_API_KEY=\"); found {\n\t\t\t\tos.Setenv(\"ASSEMBLYAI_API_KEY\", value)\n\t\t\t}\n\t\t}\n\t}\n\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"

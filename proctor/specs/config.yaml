@@ -1,0 +1,395 @@
+scenarios:
+  - id: CFG-001
+    name: a saved key is read back on the next start, and ASSEMBLYAI_API_KEY wins over it
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark-saved
+        do: stream.received
+        with: { where: { $.route: saved_key } }
+        expect: { present: [$.last_seq] }
+        save: { mark_saved: $.last_seq }
+      - id: mark-env
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark_env: $.last_seq }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Env ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+      - id: first
+        do: desk.start
+        timeout: 30s
+        as: first
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "proctor-saved-key-not-billed-000000\n" }
+        expect: { equal: { $.started: true } }
+      - id: first-saved
+        do: desk.output
+        on: first
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ API key saved securely to /home/desk/.config/t2/config.json\n🎤 T2 - Voice-to-Text Daemon Started" }
+      - id: stop-first
+        do: desk.signal
+        on: first
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: first-stopped
+        do: desk.output
+        on: first
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: second
+        do: desk.start
+        timeout: 30s
+        as: second
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: second-ready
+        do: desk.output
+        on: second
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started" }
+          excludes: { $.stdout_text: "API key not found" }
+      - id: stop-second
+        do: desk.signal
+        on: second
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: second-stopped
+        do: desk.output
+        on: second
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: third
+        do: desk.start
+        timeout: 30s
+        as: third
+        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: third-ready
+        do: desk.output
+        on: third
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: env-key-sent
+        do: stream.received
+        with: { after: "${mark_env}", where: { $.route: stream } }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].matched": [0], "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000 } }
+      - id: pasted
+        do: desk.output
+        on: third
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Env ${run.id}.\n" } }
+      - id: saved-key-unused
+        do: stream.received
+        with: { after: "${mark_saved}", where: { $.route: saved_key } }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: CFG-002
+    name: --show-config masks the saved key, never prints the environment's key, and says which one is used
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: nothing-yet
+        do: desk.run
+        with: { command: t2-show-config }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "📝 Config file does not exist yet\n" } }
+      - id: save-key
+        do: desk.start
+        timeout: 30s
+        as: saver
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "proctor-saved-key-not-billed-000000\n" }
+        expect: { equal: { $.started: true } }
+      - id: saved
+        do: desk.output
+        on: saver
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ API key saved securely to /home/desk/.config/t2/config.json\n" }
+      - id: stop-saver
+        do: desk.signal
+        on: saver
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: saver-stopped
+        do: desk.output
+        on: saver
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: masked
+        do: desk.run
+        with: { command: t2-show-config }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "📁 Config file location: /home/desk/.config/t2/config.json\n\n🔑 AssemblyAI key: proc…0000\n" }
+      - id: masked-with-env-key
+        do: desk.run
+        with: { command: t2-show-config, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "📁 Config file location: /home/desk/.config/t2/config.json\n\n🔑 AssemblyAI key: proc…0000\n⚠️  ASSEMBLYAI_API_KEY is set in your environment and is used instead of this one.\n" }
+          excludes: { $.stdout_text: "dummy-key", $.stderr_text: "dummy-key" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: CFG-003
+    name: --reset-key removes the saved key, then prompts for a new one, or says the environment's key is used
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: save-key
+        do: desk.start
+        timeout: 30s
+        as: saver
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "proctor-saved-key-not-billed-000000\n" }
+        expect: { equal: { $.started: true } }
+      - id: saved
+        do: desk.output
+        on: saver
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ API key saved securely to /home/desk/.config/t2/config.json\n" }
+      - id: stop-saver
+        do: desk.signal
+        on: saver
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: saver-stopped
+        do: desk.output
+        on: saver
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: key-there
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+      - id: reset-key
+        do: desk.start
+        timeout: 30s
+        as: resetter
+        with: { command: t2-reset-key, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "\n" }
+        expect: { equal: { $.started: true } }
+      - id: prompted
+        do: desk.output
+        on: resetter
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stdout_text: "🔄 Saved API key removed.\n   You'll be prompted for a new one.\n🔑 AssemblyAI API key not found.\n"
+            $.stderr_text: "API key cannot be empty"
+      - id: key-removed
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: false } }
+      - id: save-again
+        do: desk.start
+        timeout: 30s
+        as: resaver
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "proctor-saved-key-not-billed-000000\n" }
+        expect: { equal: { $.started: true } }
+      - id: saved-again
+        do: desk.output
+        on: resaver
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "✅ API key saved securely to /home/desk/.config/t2/config.json\n" }
+      - id: stop-resaver
+        do: desk.signal
+        on: resaver
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: resaver-stopped
+        do: desk.output
+        on: resaver
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: reset-key-with-env
+        do: desk.start
+        timeout: 30s
+        as: env_resetter
+        with: { command: t2-reset-key, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: env-key-used
+        do: desk.output
+        on: env_resetter
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🔄 Saved API key removed.\n⚠️  ASSEMBLYAI_API_KEY is still set in your environment and will be used instead.\n🎤 T2 - Voice-to-Text Daemon Started" }
+          excludes: { $.stdout_text: "API key not found" }
+      - id: key-removed-again
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: false } }
+      - id: stop-env_resetter
+        do: desk.signal
+        on: env_resetter
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: env_resetter-stopped
+        do: desk.output
+        on: env_resetter
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: CFG-004
+    name: the prompt refuses an empty key, and saves an implausible key only once confirmed with y
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: empty
+        do: desk.start
+        timeout: 30s
+        as: empty
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "\n" }
+        expect: { equal: { $.started: true } }
+      - id: empty-refused
+        do: desk.output
+        on: empty
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stdout_text: "🔐 Please enter your AssemblyAI API key (input is hidden): "
+            $.stderr_text: "API key cannot be empty"
+          excludes: { $.stdout_text: "Continue anyway" }
+      - id: nothing-saved
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: false } }
+      - id: confirmed
+        do: desk.start
+        timeout: 30s
+        as: confirmed
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "zzzz${run.id}yyyy\ny\n" }
+        expect: { equal: { $.started: true } }
+      - id: confirmed-saved
+        do: desk.output
+        on: confirmed
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "⚠️  Warning: API key format seems unusual (expected 30-50 characters)\n🤔 Continue anyway? (y/n): ✅ API key saved securely to /home/desk/.config/t2/config.json\n🎤 T2 - Voice-to-Text Daemon Started" }
+          excludes: { $.stdout_text: "${run.id}" }
+      - id: config-private
+        do: files.read
+        with: { root: home, path: .config/t2/config.json }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+      - id: stop-confirmed
+        do: desk.signal
+        on: confirmed
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: confirmed-stopped
+        do: desk.output
+        on: confirmed
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: confirmed-key-kept
+        do: desk.run
+        with: { command: t2-show-config }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "📁 Config file location: /home/desk/.config/t2/config.json\n\n🔑 AssemblyAI key: zzzz…yyyy\n" } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: CFG-005
+    name: a .env file in the working folder is never read for the key
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: stream.received
+        with: { where: { $.route: stream } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: write-dotenv
+        do: desk.run
+        with: { command: write-dotenv, stdin: "ASSEMBLYAI_API_KEY=proctor-dummy-key-not-billed-000000\nT2_PROCTOR_RUN=${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dotenv-there
+        do: files.read
+        with: { root: home, path: .env, format: dotenv }
+        expect:
+          equal: { $.exists: true, $.dotenv.T2_PROCTOR_RUN: "${run.id}" }
+          absent: [$.parse_error]
+      - id: start-in-home
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-in-home, env: { T2_NO_UPDATE_CHECK: "1" }, stdin: "\n" }
+        expect: { equal: { $.started: true } }
+      - id: prompted
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains:
+            $.stdout_text: "🔑 AssemblyAI API key not found.\n"
+            $.stderr_text: "API key cannot be empty"
+          excludes: { $.stdout_text: "Daemon Started" }
+      - id: no-session
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: remove-dotenv
+        do: desk.run
+        with: { command: remove-dotenv }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

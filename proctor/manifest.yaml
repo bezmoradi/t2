@@ -6,3 +6,5 @@ specifications:
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }
   - { id: capture, path: specs/capture.yaml }
+  - { id: environment, path: specs/environment.yaml }
+  - { id: watchdog, path: specs/watchdog.yaml }

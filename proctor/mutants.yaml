@@ -89,3 +89,73 @@
     - file: internal/app/daemon.go
       find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.saveAudio(h.rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
+- id: M-30
+  title: error and close text from the server is printed unsanitised
+  killed_by: [SES-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "return transcription.Sanitize(err.Error())"
+      replace: "return err.Error()"
+- id: M-31
+  title: a silent hold overwrites the saved failure recording
+  killed_by: [SES-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\td.discardInBackground(h, dialStarted)\n\t\tfmt.Printf(\"🔇 No speech detected"
+      replace: "\t\td.discardInBackground(h, dialStarted)\n\t\td.saveAudio(h.rec)\n\t\tfmt.Printf(\"🔇 No speech detected"
+- id: M-32
+  title: a quick press overwrites the saved failure recording
+  killed_by: [SES-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tfmt.Printf(\"⚡ Quick press (%v) - skipped\\n\", rel.HeldFor.Round(time.Millisecond))\n\t\treturn\n"
+      replace: "\t\tfmt.Printf(\"⚡ Quick press (%v) - skipped\\n\", rel.HeldFor.Round(time.Millisecond))\n\t\td.saveAudio(h.rec)\n\t\treturn\n"
+- id: M-33
+  title: a clean success no longer deletes the saved failure recording
+  killed_by: [SES-001]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tfmt.Println(\"✅ Pasted to active application\")\n\t\td.removeSavedAudio()\n"
+      replace: "\t\tfmt.Println(\"✅ Pasted to active application\")\n"
+- id: M-34
+  title: the recording is written in place, so an existing file keeps a mode others can read
+  killed_by: [SES-001]
+  edits:
+    - file: internal/audio/wav.go
+      find: "\treturn replaceWithPrivateFile(path, header, pcm)\n"
+      replace: "\treturn os.WriteFile(path, append(header, pcm...), 0600)\n"
+- id: M-35
+  title: DEL and C1 controls, including the one-byte CSI, reach the terminal and the paste
+  killed_by: [DIC-003]
+  edits:
+    - file: internal/transcription/session.go
+      find: "r == 0x7f || (r >= 0x80 && r <= 0x9f)"
+      replace: "false"
+- id: M-36
+  title: bidi isolates from the server reach the terminal and the paste
+  killed_by: [DIC-003]
+  edits:
+    - file: internal/transcription/session.go
+      find: " || (r >= 0x2066 && r <= 0x2069)"
+      replace: ""
+- id: M-37
+  title: turns are joined in map order, not spoken order
+  killed_by: [SES-002]
+  edits:
+    - file: internal/transcription/session.go
+      find: "\tsort.Ints(turns)\n"
+      replace: "\tsort.Ints(nil)\n"
+- id: M-38
+  title: a later draft replaces a formatted turn, as when drafts and turns shared one map
+  killed_by: [SES-002]
+  edits:
+    - file: internal/transcription/session.go
+      find: "\t\t\ts.latestDraftByTurn[msg.TurnOrder] = text\n"
+      replace: "\t\t\ts.formattedByTurn[msg.TurnOrder] = text\n"
+- id: M-39
+  title: an unformatted last turn is pasted without the draft warning
+  killed_by: [SES-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tcase !transcript.LastTurnFormatted:\n"
+      replace: "\tcase false:\n"

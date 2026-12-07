@@ -6,3 +6,4 @@ specifications:
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }
   - { id: capture, path: specs/capture.yaml }
+  - { id: sessions, path: specs/sessions.yaml }

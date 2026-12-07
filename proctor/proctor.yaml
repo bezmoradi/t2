@@ -71,6 +71,16 @@ drivers:
           kind: act
           targets: [input]
           destructive: true
+        plant-recording:
+          program: /usr/bin/install
+          args: [-m, "644", /dev/null, /home/desk/.config/t2/last-recording.wav]
+          kind: act
+          targets: [recording]
+        recording-state:
+          program: /usr/bin/stat
+          args: [-c, "%a %s", /home/desk/.config/t2/last-recording.wav]
+          kind: observe
+          targets: [recording]
   desktop:
     official: desktop
     policy:

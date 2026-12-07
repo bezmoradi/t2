@@ -46,6 +46,14 @@ On X11, most terminals paste with Ctrl + Shift + V instead, so in a terminal the
 
 On GNOME under Wayland, `wl-copy` has to briefly open a window to reach the clipboard. If that doesn't work, t2 gives up after 3 seconds, says so, and prints the text.
 
+## Pasting into Windows App on macOS
+
+When Microsoft's Windows App (the Remote Desktop client) is in front, t2 brings Finder forward, then Windows App back, before pressing Cmd + V. One user found that otherwise Windows App could paste an older clipboard entry into the remote session, and that switching away and back fixed it. You'll see the window flicker, and the paste comes about a second later than in other apps.
+
+- If Windows App doesn't come back to the front, t2 presses nothing and says the text was copied: press Cmd + V yourself.
+- In full screen, t2 doesn't switch apps, because switching moves to another Space and the paste would land in Finder. It presses Cmd + V as in any other app. If older text arrives, click another app, click back into Windows App, and press Cmd + V.
+- `t2 -v` prints a `paste:` line for each paste, saying what t2 did and whether the clipboard still held the transcript afterwards. Include it when you report a problem.
+
 ## Commands
 
 ```sh

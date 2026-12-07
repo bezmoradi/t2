@@ -392,7 +392,7 @@ func (d *Daemon) report(rec *recording, transcript transcription.Result, outcome
 	}
 
 	delivered := "Pasted"
-	if err := clipboard.PasteOnce(transcript.Text, d.logPaste); err != nil {
+	if err := clipboard.PasteOnce(transcript.Text, d.pasteTrace()); err != nil {
 		if !errors.Is(err, clipboard.ErrCopiedOnly) {
 			fmt.Printf("❌ Paste failed: %v\n", err)
 			fmt.Printf("   Transcript: %s\n", transcript.Text)
@@ -636,6 +636,9 @@ func (d *Daemon) logf(format string, args ...any) {
 	fmt.Printf("   [v] "+format+"\n", args...)
 }
 
-func (d *Daemon) logPaste(line string) {
-	d.logf("paste: %s", transcription.Sanitize(line))
+func (d *Daemon) pasteTrace() func(string) {
+	if !d.verbose {
+		return nil
+	}
+	return func(line string) { d.logf("paste: %s", transcription.Sanitize(line)) }
 }

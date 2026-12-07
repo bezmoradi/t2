@@ -1,6 +1,8 @@
 package clipboard
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -12,6 +14,7 @@ const PasteKeys = "Cmd+V"
 const (
 	clipboardSettleDelay = 200 * time.Millisecond
 	windowsAppBundleID   = "com.microsoft.rdc.macos"
+	pbpasteTimeout       = 3 * time.Second
 )
 
 const pasteScript = `property switchAwayBundle : "com.apple.finder"
@@ -99,23 +102,29 @@ func PasteOnce(text string, trace func(string)) error {
 	time.Sleep(clipboardSettleDelay)
 
 	scriptStarted := time.Now()
-	output, err := exec.Command("osascript", "-e", pasteScript, windowsAppBundleID).CombinedOutput()
+	var result, diagnostics bytes.Buffer
+	script := exec.Command("osascript", "-e", pasteScript, windowsAppBundleID)
+	script.Stdout = &result
+	script.Stderr = &diagnostics
+	err := script.Run()
 	scriptTook := time.Since(scriptStarted)
 	if err != nil {
-		detail := strings.TrimSpace(string(output))
+		detail := strings.TrimSpace(diagnostics.String())
 		if detail != "" {
 			detail = ": " + detail
 		}
 		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press Cmd+V): %v%s", err, detail)
 	}
 
-	action, frontBundle, _ := strings.Cut(strings.TrimSpace(string(output)), " ")
-	line := fmt.Sprintf("front app %s, %s, pbcopy %v, paste script %v",
-		frontBundle, action, copyTook.Round(time.Millisecond), scriptTook.Round(time.Millisecond))
-	if action != pastedIntoOtherApp {
-		line += ", " + clipboardContentAfterPaste(text)
+	action, frontBundle, _ := strings.Cut(strings.TrimSpace(result.String()), " ")
+	if trace != nil {
+		line := fmt.Sprintf("front app %s, %s, pbcopy %v, paste script %v",
+			frontBundle, action, copyTook.Round(time.Millisecond), scriptTook.Round(time.Millisecond))
+		if action != pastedIntoOtherApp {
+			line += ", " + clipboardContentAfterPaste(text)
+		}
+		trace(line)
 	}
-	trace(line)
 
 	if action == refocusFailed {
 		return fmt.Errorf("%w (%s didn't come back to the front)", ErrCopiedOnly, frontBundle)
@@ -124,7 +133,9 @@ func PasteOnce(text string, trace func(string)) error {
 }
 
 func clipboardContentAfterPaste(text string) string {
-	current, err := exec.Command("pbpaste").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), pbpasteTimeout)
+	defer cancel()
+	current, err := exec.CommandContext(ctx, "pbpaste").Output()
 	switch {
 	case err != nil:
 		return fmt.Sprintf("clipboard unreadable after the paste (%v)", err)

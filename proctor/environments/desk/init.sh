@@ -15,6 +15,7 @@ Xvfb :99 -screen 0 800x600x24 -nolisten tcp -noreset >"$state/xvfb.log" 2>&1 &
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork --nopidfile >"$state/dbus.log" 2>&1 &
 pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit --log-target="file:$state/pulse.log"
 wait_for pactl info
+pactl unload-module module-suspend-on-idle
 pactl load-module module-null-sink sink_name=mic >/dev/null
 pactl load-module module-remap-source master=mic.monitor source_name=desk_mic >/dev/null
 pactl set-default-source desk_mic

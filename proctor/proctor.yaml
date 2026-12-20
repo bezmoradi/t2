@@ -1,7 +1,7 @@
 project: proctor-adopt-t2
 manifest: manifest.yaml
 requires:
-  proctor: "0.13"
+  proctor: "0.24"
 time_limits: { max_call: 60s }
 protected_owners: ["@bezmoradi"]
 environment:
@@ -52,7 +52,7 @@ drivers:
           destructive: true
         input-devices:
           program: /bin/ls
-          args: [-A, /dev/input]
+          args: [-a, /dev/input]
           kind: observe
           targets: [input]
         add-mice:

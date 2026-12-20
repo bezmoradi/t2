@@ -173,7 +173,7 @@ scenarios:
       - id: clean-input
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\n" } }
       - id: add-event-node
         do: desk.run
         with: { command: add-event-node }
@@ -185,7 +185,7 @@ scenarios:
       - id: event-node-only
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\nevent0\n" } }
       - id: start-t2
         do: desk.start
         timeout: 30s

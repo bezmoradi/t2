@@ -18,7 +18,7 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.13"
+  PROCTOR_SERIES: "0.24"
   PROCTOR_INSTANCES: "4"
   OWNER: bezmoradi
 

@@ -154,7 +154,7 @@ scenarios:
         with: { command: t2-show-config, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000 } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "📁 Config file location: /home/desk/.config/t2/config.json\n\n🔑 AssemblyAI key: proc…0000\n⚠️  ASSEMBLYAI_API_KEY is set in your environment and is used instead of this one.\n" }
-          excludes: { $.stdout_text: "dummy-key", $.stderr_text: "dummy-key" }
+          excludes: { $.stderr_text: "dummy-key" }
     cleanup:
       - id: reset
         do: desk.run

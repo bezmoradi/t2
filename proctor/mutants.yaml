@@ -144,7 +144,6 @@
   edits:
     - file: internal/transcription/session.go
       find: " || (r >= 0x2066 && r <= 0x2069)"
-      replace: ""
 - id: M-37
   title: turns are joined in map order, not spoken order
   killed_by: [SES-002]
@@ -252,7 +251,6 @@
   edits:
     - file: internal/clipboard/paste_linux.go
       find: "\tif !xdotoolCtrlV.available() {\n\t\treturn fmt.Errorf(\"%w (xdotool is not installed)\", ErrCopiedOnly)\n\t}\n"
-      replace: ""
 - id: M-72
   title: a recording with no audio at all is reported as silence
   killed_by: [ENV-007]
@@ -413,7 +411,6 @@
   edits:
     - file: internal/hotkeys/x11_linux.go
       find: " && !x11AnyDown(keys, k.altOrSuperKeycodes)"
-      replace: ""
 - id: M-22
   title: only Alt rejects the hold, so Super with Ctrl+Shift records
   killed_by: [HOT-003]

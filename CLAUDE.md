@@ -12,7 +12,10 @@ go run -race ./cmd/t2 -v         # run from source; -v prints timings and chunks
 go install github.com/bezmoradi/t2/cmd/t2@main
 scripts/release.sh 1.3.1 /tmp/t2-dist   # local release, clean checkout on macOS: four archives, install.sh, SHA256SUMS
 
-# Checks to run before any commit: every platform must lint, vet and build
+git config core.hooksPath .githooks   # once per clone: runs scripts/check-comments.py before each commit
+
+# Checks to run before any commit: no comments, and every platform must lint, vet and build
+scripts/check-comments.py
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0   # the version .github/workflows/lint.yml pins
 for os in linux darwin windows; do GOOS=$os CGO_ENABLED=0 golangci-lint run ./...; done
 go vet ./... && GOOS=linux CGO_ENABLED=0 go vet ./... && GOOS=windows go vet ./...
@@ -35,7 +38,7 @@ Linux can be run end to end in Docker (`golang:1.27-bookworm`):
 
 ## Constraints
 
-- **No comments in the code, ever.** That covers Go, C, the shell scripts and the workflow files: no doc comments, no inline comments, no commented-out code, and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are directives the toolchain reads: `//go:build`, `//export`, the `#cgo` and `#include` lines of a cgo preamble, a script's `#!` line and `# shellcheck` directives. C code goes in `.c` and `.h` files (`aq_darwin.c`, `keys_darwin.c`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
+- **No comments in the code, ever.** That covers every file git tracks except Markdown: no doc comments, no docstrings, no inline comments, no commented-out code, no lint or type suppression (`//nolint`, `# shellcheck`, `# type: ignore`, a `#pragma` that turns a warning off), and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are lines the toolchain can't work without: `//go:build` (also in `.c` and `.h` files) and `//go:embed`, `// indirect` in `go.mod`, the `#cgo` and `#include` lines of a cgo preamble directly above `import "C"`, and a script's `#!` line. `scripts/check-comments.py` enforces this in the `.githooks/pre-commit` hook and in CI (`No comments`), and fails on a file type it doesn't know: teach it to read the new type, never to skip it. Ask the owner before code needs `//export`. C code goes in `.c` and `.h` files (`aq_darwin.c`, `keys_darwin.c`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
 - **Nothing the user says leaves the computer.** There is no cloud service and no fallback to one. The only requests t2 makes are the update check and the one download, which it asks for first.
 - **The speech engine and model** are pinned in `internal/speechfiles/pinned.go`: versions, URLs, sizes and SHA-256 sums. They are never in the binary, the repository or the release archives. A download goes to `.unfinished-download` beside its final place, each file is checked before it's used, and the folders are renamed into place last, so a folder that exists is complete. To move to another version, change `engineName` or `modelName` too, or an older folder is taken for the new one.
 - **The model is CC BY 4.0**, so the README credits NVIDIA, links the licence and says which conversion t2 uses. Keep that when changing models.
@@ -121,7 +124,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - Both darwin archives are built on the one arm64 runner: with `GOARCH=amd64` the go command passes `-arch x86_64` to clang, and the SDK holds both architectures. That avoids depending on GitHub's Intel macOS images. The amd64 program isn't run in CI; the job checks its architecture with `lipo` and that it links AudioToolbox.
 - `MACOSX_DEPLOYMENT_TARGET=13.0` matches Go's own minimum. Without it a cgo build is marked for the runner's macOS version (`vtool -show-build` shows `minos`), and older Macs refuse it.
 - `scripts/install.sh` is a template: `release-install.sh` replaces its `@VERSION@` and `@SHA256_<OS>_<ARCH>@` lines, and the unrendered script stops. It has no test hook: to try a release locally, serve the folder on 127.0.0.1 and run a copy with the base URL changed and `--proto '=https' --tlsv1.2` dropped, installing into a fresh `T2_INSTALL_DIR`.
-- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review`, `Linked issue`, `Workflow guard` and `Proctor verdict` checks passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
+- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review`, `Linked issue`, `Workflow guard`, `Proctor verdict` and `No comments` checks passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
 
 ## Platform status
 

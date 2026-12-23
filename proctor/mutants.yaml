@@ -449,3 +449,10 @@
     - file: internal/app/recording_keeper.go
       find: "if k.held != nil && k.held.duration() >= quickPressThreshold {"
       replace: "if false {"
+- id: M-96
+  title: a download server's error page is taken for the file, so the error it answered goes unsaid
+  killed_by: [SPF-004]
+  edits:
+    - file: internal/speechfiles/fetch.go
+      find: "if res.StatusCode != http.StatusOK {"
+      replace: "if false {"

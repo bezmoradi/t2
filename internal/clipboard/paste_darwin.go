@@ -2,10 +2,11 @@ package clipboard
 
 import (
 	"bytes"
-	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -14,7 +15,8 @@ const PasteKeys = "Cmd+V"
 const (
 	clipboardSettleDelay = 200 * time.Millisecond
 	windowsAppBundleID   = "com.microsoft.rdc.macos"
-	pbpasteTimeout       = 3 * time.Second
+	clipboardToolTimeout = 3 * time.Second
+	pasteScriptTimeout   = 15 * time.Second
 )
 
 const pasteScript = `property switchAwayBundle : "com.apple.finder"
@@ -74,6 +76,7 @@ end bringToFront`
 const (
 	pastedIntoOtherApp = "other-app"
 	refocusFailed      = "not-refocused"
+	scriptErrorMarker  = "execution error: "
 )
 
 func Limitation() string { return "" }
@@ -85,8 +88,8 @@ func CopyText(text string) error {
 
 	cmd := exec.Command("pbcopy")
 	cmd.Stdin = strings.NewReader(text)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to copy to clipboard: %v", err)
+	if err := runForAtMost(cmd, clipboardToolTimeout); err != nil {
+		return fmt.Errorf("failed to copy to clipboard: pbcopy: %v", err)
 	}
 
 	return nil
@@ -102,21 +105,13 @@ func PasteOnce(text string, trace func(string)) error {
 	time.Sleep(clipboardSettleDelay)
 
 	scriptStarted := time.Now()
-	var result, diagnostics bytes.Buffer
-	script := exec.Command("osascript", "-e", pasteScript, windowsAppBundleID)
-	script.Stdout = &result
-	script.Stderr = &diagnostics
-	err := script.Run()
+	answer, err := scriptAnswerWithin(exec.Command("osascript", "-e", pasteScript, windowsAppBundleID), pasteScriptTimeout)
 	scriptTook := time.Since(scriptStarted)
 	if err != nil {
-		detail := strings.TrimSpace(diagnostics.String())
-		if detail != "" {
-			detail = ": " + detail
-		}
-		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press Cmd+V): %v%s", err, detail)
+		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press Cmd+V): %w", err)
 	}
 
-	action, frontBundle, _ := strings.Cut(strings.TrimSpace(result.String()), " ")
+	action, frontBundle, _ := strings.Cut(answer, " ")
 	if trace != nil {
 		line := fmt.Sprintf("front app %s, %s, pbcopy %v, paste script %v",
 			frontBundle, action, copyTook.Round(time.Millisecond), scriptTook.Round(time.Millisecond))
@@ -132,16 +127,89 @@ func PasteOnce(text string, trace func(string)) error {
 	return nil
 }
 
+var errScriptFailed = errors.New("osascript failed")
+
+type firstLine struct {
+	received []byte
+	complete chan string
+}
+
+func (f *firstLine) Write(p []byte) (int, error) {
+	alreadyComplete := bytes.ContainsRune(f.received, '\n')
+	f.received = append(f.received, p...)
+	if line, _, found := strings.Cut(string(f.received), "\n"); found && !alreadyComplete {
+		f.complete <- line
+	}
+	return len(p), nil
+}
+
+type diagnostics struct {
+	mu          sync.Mutex
+	text        string
+	scriptError chan struct{}
+}
+
+func (d *diagnostics) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	alreadySignalled := holdsScriptError(d.text)
+	d.text += string(p)
+	if holdsScriptError(d.text) && !alreadySignalled {
+		close(d.scriptError)
+	}
+	return len(p), nil
+}
+
+func holdsScriptError(text string) bool {
+	_, message, found := strings.Cut(text, scriptErrorMarker)
+	return found && strings.Contains(message, "\n")
+}
+
+func (d *diagnostics) explain(err error) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if detail := strings.TrimSpace(d.text); detail != "" {
+		return fmt.Errorf("%w: %s", err, detail)
+	}
+	return err
+}
+
+func scriptAnswerWithin(cmd *exec.Cmd, limit time.Duration) (string, error) {
+	answer := &firstLine{complete: make(chan string, 1)}
+	complaints := &diagnostics{scriptError: make(chan struct{})}
+	cmd.Stdout = answer
+	cmd.Stderr = complaints
+
+	exited, err := startReapedInBackground(cmd)
+	if err != nil {
+		return "", err
+	}
+	select {
+	case line := <-answer.complete:
+		return line, nil
+	case <-complaints.scriptError:
+		return "", complaints.explain(errScriptFailed)
+	case err := <-exited:
+		if err != nil {
+			return "", complaints.explain(fmt.Errorf("%w (%v)", errScriptFailed, err))
+		}
+		return strings.TrimSpace(string(answer.received)), nil
+	case <-time.After(limit):
+		return "", complaints.explain(fmt.Errorf("osascript %w (%v)", killWithoutWaitingForExit(cmd), limit))
+	}
+}
+
 func clipboardContentAfterPaste(text string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), pbpasteTimeout)
-	defer cancel()
-	current, err := exec.CommandContext(ctx, "pbpaste").Output()
+	var current bytes.Buffer
+	cmd := exec.Command("pbpaste")
+	cmd.Stdout = &current
+	err := runForAtMost(cmd, clipboardToolTimeout)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("clipboard unreadable after the paste (%v)", err)
-	case string(current) == text:
+	case current.String() == text:
 		return "clipboard still holds the transcript"
 	default:
-		return fmt.Sprintf("clipboard replaced before or during the paste (%d bytes, transcript %d bytes)", len(current), len(text))
+		return fmt.Sprintf("clipboard replaced before or during the paste (%d bytes, transcript %d bytes)", current.Len(), len(text))
 	}
 }

@@ -439,3 +439,10 @@
     - file: internal/app/daemon.go
       find: "keysStillHeld := capped || !d.waitKeysUp()"
       replace: "keysStillHeld := capped"
+- id: M-80
+  title: after killing a paste helper, t2 waits for it to exit, so one that never does blocks every later dictation
+  killed_by: [DIC-005]
+  edits:
+    - file: internal/clipboard/bounded_tool.go
+      find: "\t\treturn killWithoutWaitingForExit(cmd)\n"
+      replace: "\t\tkillErr := killWithoutWaitingForExit(cmd)\n\t\t<-exited\n\t\treturn killErr\n"

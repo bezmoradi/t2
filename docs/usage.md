@@ -1,35 +1,16 @@
 # Usage
 
-## The API key
-
-The first time you run `t2`, it asks for your AssemblyAI API key:
-
-```text
-🔑 AssemblyAI API key not found.
-📋 To get your free API key:
-   1. Visit: https://www.assemblyai.com
-   2. Sign up and get your API key from the dashboard
-   3. You get 5 hours of free transcription monthly
-
-🔐 Please enter your AssemblyAI API key (input is hidden):
-```
-
-The key is saved to `~/.config/t2/config.json`, readable by you only. t2 reads the key from the first of these that has one:
-
-1. The `ASSEMBLYAI_API_KEY` environment variable.
-2. `~/.config/t2/config.json`.
-3. The prompt above, whose answer is saved to that file.
-
-No `.env` file is read.
-
 ## Dictating
 
-Run `t2`, hold Ctrl + Shift, and speak. When you let go, t2 stops recording, shows its progress while AssemblyAI transcribes the audio, and pastes the text into the app you're in.
+Run `t2`, hold Ctrl + Shift, and speak. When you let go, t2 stops recording, transcribes the audio on your computer, and pastes the text into the app you're in.
 
+- Speak English: the model knows no other language.
+- Transcribing takes a fraction of the time you spoke: on a Raspberry Pi 5, about 0.7 seconds for 5 seconds of speech, 1.3 for 10 and 4 for 30. A dictation longer than 30 seconds is transcribed in pieces, cut at pauses, while you're still speaking, so you wait only for the last piece.
 - You can start the next dictation straight away. It records from the moment you press, while the previous one is still being transcribed. Results are pasted in the order you spoke them, each once you've let go of the keys.
-- Presses shorter than 0.4 seconds are ignored, and never connect to AssemblyAI.
+- Presses shorter than 0.4 seconds are ignored.
 - Pressing any other key while holding Ctrl + Shift (a shortcut such as Ctrl + Shift + Tab) stops the recording at once, without transcribing it. If you had been talking for 3 seconds or more, the audio is saved, as below.
-- If a recording can't be transcribed in full (no network, a dropped connection, a cancelled dictation), the audio is saved to `~/.config/t2/last-recording.wav`, readable by you only. There is one such file: the next failure replaces it, and the next successful transcription deletes it.
+- If a recording can't be transcribed in full (the speech engine failed, the microphone stopped, or you cancelled the dictation), the audio is saved to `~/.config/t2/last-recording.wav`, readable by you only. There is one such file: the next failure replaces it, and the next successful transcription deletes it.
+- If you quit t2 before every dictation is finished, or it restarts itself because the microphone hangs, the audio of the unfinished ones is saved to that same file, one after another in the order you spoke them. t2 waits up to 15 seconds to finish them, and takes each one out of the file as its text is delivered. Pressing Ctrl + C again quits at once, with the file already written.
 - Only one t2 can run at a time; a second one exits with a message.
 
 ## Pasting on Linux
@@ -57,7 +38,7 @@ When Microsoft's Windows App (the Remote Desktop client) is in front, t2 brings 
 ## Commands
 
 ```sh
-t2 --version       # print the version
-t2 --show-config   # print where the configuration is, with the key masked
-t2 --reset-key     # remove the saved key; t2 then asks for a new one
+t2 --version          # print the version
+t2 --download-model   # download the speech engine and model without asking, then exit
+t2 -v                 # run, and print timings for each recording
 ```

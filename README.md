@@ -15,9 +15,11 @@
 
 # T2 (Talk to Text)
 
-T2 turns your speech into text in the app you're using. Hold Ctrl + Shift, speak, and let go: AssemblyAI's streaming API transcribes the recording, and t2 pastes the text into the focused app.
+T2 turns your speech into text in the app you're using. Hold Ctrl + Shift, speak, and let go: t2 transcribes the recording on your own computer and pastes the text into the focused app.
 
-It runs on macOS 13 or later and on Linux, under X11 or Wayland. It doesn't run on Windows, nor under WSL, where keys typed into Windows never reach Linux.
+Your voice never leaves the machine: there is no account, no key and no cost, and it works offline. It understands English only.
+
+It runs on macOS 13 or later and on Linux, under X11 or Wayland. It doesn't run on Alpine or other distributions built on musl, on Windows, nor under WSL, where keys typed into Windows never reach Linux.
 
 ## Install
 
@@ -33,12 +35,12 @@ The script runs on macOS and Linux, on amd64 and arm64, checks the archive's SHA
 t2
 ```
 
-The first run asks for your AssemblyAI API key, which a free account at [assemblyai.com](https://www.assemblyai.com) gives you, and saves it to `~/.config/t2/config.json`, readable by you only. Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording.
+The first run asks before it downloads the speech engine and model, about 675 MB, once. They take about 700 MB on disk, and t2 uses about 0.9 GB of memory while it runs, up to about 1.6 GB after dictations near 30 seconds or longer. Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording.
 
 ## Documentation
 
-- [Installation](docs/install.md): what the script checks, installing somewhere else, updating, verifying the script, and what macOS and Linux need.
-- [Usage](docs/usage.md): the API key, how a dictation works, pasting on each Linux desktop, saved recordings, and the commands.
+- [Installation](docs/install.md): what the script checks, the speech model, installing somewhere else, updating, verifying the script, and what macOS and Linux need.
+- [Usage](docs/usage.md): how a dictation works, pasting on each Linux desktop, saved recordings, and the commands.
 - [Development](docs/development.md): building from source and cutting a release.
 
 ## Author
@@ -48,3 +50,8 @@ This project is maintained by [Bez Moradi](https://github.com/bezmoradi).
 ## License
 
 T2 is licensed under [MIT](LICENSE).
+
+The first run downloads these from their publishers; t2 doesn't ship them:
+
+- The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). t2 uses the [int8 ONNX conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8) made by the sherpa-onnx project.
+- The speech engine is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), licensed under [Apache 2.0](https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE), with [ONNX Runtime](https://github.com/microsoft/onnxruntime), licensed under [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE).

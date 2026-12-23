@@ -1,57 +1,51 @@
 package app
 
 import (
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/bezmoradi/t2/internal/audio"
+	"github.com/bezmoradi/t2/internal/transcription"
 )
 
-type audioSender interface {
-	Send(pcm []byte) error
+type transcriber interface {
+	Transcribe(pcm []byte) (string, error)
 }
 
-const (
-	maxFrameMs    = 800
-	minFrameMs    = 60
-	maxFrameBytes = audio.SampleRate * audio.BytesPerSample * maxFrameMs / 1000
-	minFrameBytes = audio.SampleRate * audio.BytesPerSample * minFrameMs / 1000
-
-	flushPollInterval = 10 * time.Millisecond
-	senderExitWait    = time.Second
-)
-
 type audioSink struct {
+	engine transcriber
+
 	mu     sync.Mutex
 	active *recording
 }
 
 type recording struct {
-	mu           sync.Mutex
-	captured     []byte
-	sentBytes    int
-	session      audioSender
-	sendErr      error
-	captureEnded bool
-	stopped      bool
+	mu               sync.Mutex
+	captured         []byte
+	transcribedBytes int
+	texts            []string
+	err              error
+	captureEnded     bool
+	abandoned        bool
 
-	wakeSender chan struct{}
-	senderDone chan struct{}
+	wakeTranscriber chan struct{}
+	transcriberDone chan struct{}
 }
 
-func newAudioSink() *audioSink { return &audioSink{} }
+func newAudioSink(engine transcriber) *audioSink { return &audioSink{engine: engine} }
 
 func (a *audioSink) start() *recording {
 	r := &recording{
-		wakeSender: make(chan struct{}, 1),
-		senderDone: make(chan struct{}),
+		wakeTranscriber: make(chan struct{}, 1),
+		transcriberDone: make(chan struct{}),
 	}
 
 	a.mu.Lock()
 	a.active = r
 	a.mu.Unlock()
 
-	go r.sendUntilStopped()
+	go r.transcribeUntilEnded(a.engine)
 	return r
 }
 
@@ -74,59 +68,26 @@ func (a *audioSink) write(pcm []byte) {
 	r.wake()
 }
 
-func (r *recording) attach(s audioSender) {
-	r.mu.Lock()
-	r.session = s
-	r.mu.Unlock()
-
-	r.wake()
-}
-
-func (r *recording) sendRestThenStop(timeout time.Duration) (allSent bool) {
-	allSent = r.sendRest(timeout)
-	r.stop()
-	return allSent
-}
-
-func (r *recording) sendRest(timeout time.Duration) (allSent bool) {
+func (r *recording) endCapture() {
 	r.mu.Lock()
 	r.captureEnded = true
 	r.mu.Unlock()
 	r.wake()
-
-	deadline := time.Now().Add(timeout)
-	for {
-		r.mu.Lock()
-		everythingSent := r.sentBytes == len(r.captured)
-		cannotSend := r.session == nil || r.sendErr != nil
-		r.mu.Unlock()
-
-		if everythingSent {
-			return true
-		}
-		if cannotSend || time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(flushPollInterval)
-	}
 }
 
-func (r *recording) stop() {
-	r.mu.Lock()
-	r.stopped = true
-	r.mu.Unlock()
-	r.wake()
+func (r *recording) transcript() (text string, err error) {
+	<-r.transcriberDone
 
-	select {
-	case <-r.senderDone:
-	case <-time.After(senderExitWait):
-	}
-}
-
-func (r *recording) err() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.sendErr
+	return strings.Join(r.texts, " "), r.err
+}
+
+func (r *recording) abandon() {
+	r.mu.Lock()
+	r.abandoned = true
+	r.mu.Unlock()
+	r.wake()
 }
 
 func (r *recording) audio() []byte {
@@ -138,64 +99,56 @@ func (r *recording) audio() []byte {
 	return out
 }
 
+func (r *recording) duration() time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	samples := len(r.captured) / audio.BytesPerSample
+	return time.Duration(samples) * time.Second / audio.SampleRate
+}
+
 func (r *recording) wake() {
 	select {
-	case r.wakeSender <- struct{}{}:
+	case r.wakeTranscriber <- struct{}{}:
 	default:
 	}
 }
 
-func (r *recording) frameReadyLocked() bool {
-	if r.session == nil || r.sendErr != nil {
-		return false
-	}
-	backlog := len(r.captured) - r.sentBytes
-	return backlog >= minFrameBytes || (r.captureEnded && backlog > 0)
+func (r *recording) endedLocked() bool {
+	allTranscribed := r.captureEnded && r.transcribedBytes == len(r.captured)
+	return r.abandoned || r.err != nil || allTranscribed
 }
 
-func nextFrameSize(backlog int) int {
-	n := min(backlog, maxFrameBytes)
-	if rest := backlog - n; rest > 0 && rest < minFrameBytes {
-		n = backlog - minFrameBytes
-	}
-	return n
+func (r *recording) segmentReadyLocked() bool {
+	return r.captureEnded || len(r.captured)-r.transcribedBytes > transcription.LongestSegmentBytes
 }
 
-func padToMinFrame(frame []byte) []byte {
-	if len(frame) >= minFrameBytes {
-		return frame
-	}
-	padded := make([]byte, minFrameBytes)
-	copy(padded, frame)
-	return padded
-}
-
-func (r *recording) sendUntilStopped() {
-	defer close(r.senderDone)
+func (r *recording) transcribeUntilEnded(engine transcriber) {
+	defer close(r.transcriberDone)
 
 	for {
 		r.mu.Lock()
-		for !r.stopped && !r.frameReadyLocked() {
+		for !r.endedLocked() && !r.segmentReadyLocked() {
 			r.mu.Unlock()
-			<-r.wakeSender
+			<-r.wakeTranscriber
 			r.mu.Lock()
 		}
-		if r.stopped {
+		if r.endedLocked() {
 			r.mu.Unlock()
 			return
 		}
-		n := nextFrameSize(len(r.captured) - r.sentBytes)
-		frame := r.captured[r.sentBytes : r.sentBytes+n]
-		session := r.session
+		waiting := r.captured[r.transcribedBytes:]
+		segment := waiting[:transcription.NextSegmentBytes(waiting)]
 		r.mu.Unlock()
 
-		err := session.Send(padToMinFrame(frame))
+		text, err := engine.Transcribe(segment)
 
 		r.mu.Lock()
-		if err != nil {
-			r.sendErr = err
-		} else {
-			r.sentBytes += n
+		r.err = err
+		if err == nil {
+			r.transcribedBytes += len(segment)
+		}
+		if text != "" {
+			r.texts = append(r.texts, text)
 		}
 		r.mu.Unlock()
 	}

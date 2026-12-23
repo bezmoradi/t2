@@ -21,7 +21,7 @@ drivers:
           args: [-v]
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME, CI, GITHUB_ACTIONS]
+          step_env: [T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME, CI, GITHUB_ACTIONS]
           grace: 5s
           start: true
         t2-version:
@@ -36,9 +36,59 @@ drivers:
           start: true
         t2-processes:
           program: /usr/bin/pgrep
-          args: [-c, -x, t2]
+          args: [-c, -f, "^/[^ ]*/t2( -v)?$"]
           kind: observe
           targets: [daemon]
+        engine-processes:
+          program: /usr/bin/pgrep
+          args: [-c, -f, "^/[^ ]*/t2 transcription-helper "]
+          kind: observe
+          targets: [daemon]
+        script-engine:
+          program: /usr/bin/tee
+          args: [/home/desk/engine/script]
+          kind: act
+          targets: [daemon]
+        engine-received:
+          program: /usr/bin/python3
+          args: [/desk/engine/received.py]
+          kind: observe
+          targets: [daemon]
+        kill-engine:
+          program: /usr/bin/pkill
+          args: [-KILL, -f, "^/[^ ]*/t2 transcription-helper "]
+          kind: act
+          targets: [daemon]
+          destructive: true
+        remove-speech-files:
+          program: /bin/mv
+          args: [/home/desk/.local/share/t2, /home/desk/.local/share/t2-aside]
+          kind: act
+          targets: [speech]
+        restore-speech-files:
+          program: /bin/sh
+          args: [-c, "cd /home/desk/.local/share && [ -d t2-aside ] || exit 0; left=$(mktemp -d /tmp/desk/left-by-test.XXXXXX) && { [ ! -e t2 ] || mv t2 \"$left/\"; } && mv t2-aside t2"]
+          kind: act
+          targets: [speech]
+        speech-files:
+          program: /usr/bin/find
+          args: [/home/desk/.local/share/t2]
+          kind: observe
+          targets: [speech]
+        t2-download-model:
+          program: /opt/t2/t2
+          args: [--download-model]
+          kind: act
+          targets: [speech]
+        t2-on-terminal:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon, speech]
+          step_env: [T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+          terminal: true
         config-state:
           program: /usr/bin/stat
           args: [-c, "%F %a", /home/desk/.config/t2]
@@ -46,7 +96,7 @@ drivers:
           targets: [config]
         reset:
           program: /bin/rm
-          args: [-rf, /home/desk/.config/t2]
+          args: [-rf, /home/desk/.config/t2, /home/desk/engine/script, /home/desk/engine/started, /home/desk/engine/finished]
           kind: act
           targets: [config]
           destructive: true
@@ -91,7 +141,7 @@ drivers:
           args: []
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
         t2-without-xdotool:
@@ -100,7 +150,7 @@ drivers:
           kind: act
           targets: [daemon]
           fixed_env: { PATH: /opt/path-without-xdotool }
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
         t2-with-stuck-paste:
@@ -109,16 +159,44 @@ drivers:
           kind: act
           targets: [daemon]
           fixed_env: { PATH: "/desk/stuck:/usr/bin" }
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
+        t2-with-stuck-pactl:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/stuck-pactl:/usr/bin" }
+          step_env: [T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-in-folder-with-bidi-override:
+          program: /bin/sh
+          args: [-c, "dir=$(printf '/tmp/desk/odd\\342\\200\\256dir') && mkdir -p \"$dir\" && cp /opt/t2/t2 \"$dir/t2\" && exec \"$dir/t2\" -v"]
+          kind: act
+          targets: [daemon]
+          grace: 5s
+          start: true
+        t2-in-quoted-folder:
+          program: /bin/sh
+          args: [-c, "dir=$(printf '/tmp/desk/it'\\''s \\303\\251t\\303\\251') && mkdir -p \"$dir\" && cp /opt/t2/t2 \"$dir/t2\" && exec \"$dir/t2\" -v"]
+          kind: act
+          targets: [daemon]
+          grace: 5s
+          start: true
+        saved-loudness:
+          program: /usr/bin/python3
+          args: [/desk/recording.py]
+          kind: observe
+          targets: [recording]
         t2-without-parecord:
           program: /opt/t2/t2
           args: [-v]
           kind: act
           targets: [daemon]
           fixed_env: { PATH: /opt/path-without-parecord }
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
         t2-without-sound-server:
@@ -127,17 +205,16 @@ drivers:
           kind: act
           targets: [daemon]
           fixed_env: { PULSE_SERVER: "unix:/tmp/desk/no-sound-server" }
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
         t2-wedging:
           program: /opt/t2/t2
           args: [-v]
-          extra_args: 1
           kind: act
           targets: [daemon]
           fixed_env: { PATH: "/desk/wedge:/usr/bin" }
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK, T2_RESTART_TIMES, DESK_WEDGES, DESK_WEDGE_SECONDS]
+          step_env: [T2_NO_UPDATE_CHECK, T2_RESTART_TIMES, DESK_WEDGES, DESK_WEDGE_SECONDS]
           grace: 5s
           start: true
         sound-sources:
@@ -188,35 +265,12 @@ drivers:
           args: [suspend-source, desk_mic, "0"]
           kind: act
           targets: [sound]
-        t2-in-home:
-          program: /opt/t2/t2
-          args: [-v]
-          dir: /home/desk
-          kind: act
-          targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
-          grace: 5s
-          start: true
         t2-in-own-session:
           program: /usr/bin/setsid
           args: [-w, /opt/t2/t2, -v]
           kind: act
           targets: [daemon]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
-          grace: 5s
-          start: true
-        t2-show-config:
-          program: /opt/t2/t2
-          args: [--show-config]
-          kind: observe
-          targets: [config]
-          step_env: [ASSEMBLYAI_API_KEY]
-        t2-reset-key:
-          program: /opt/t2/t2
-          args: [-v, --reset-key]
-          kind: act
-          targets: [daemon, config]
-          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          step_env: [T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
         hold-keys:
@@ -236,7 +290,7 @@ drivers:
           targets: [microphone]
         kill-t2:
           program: /usr/bin/pkill
-          args: [-KILL, -x, t2]
+          args: [-KILL, -f, "^/[^ ]*/t2( -v)?$"]
           kind: act
           targets: [daemon, microphone]
           destructive: true
@@ -256,17 +310,6 @@ drivers:
           args: [suspend-source, desk_mic, "0"]
           kind: act
           targets: [microphone]
-        write-dotenv:
-          program: /usr/bin/tee
-          args: [/home/desk/.env]
-          kind: act
-          targets: [dotenv]
-        remove-dotenv:
-          program: /bin/rm
-          args: [-f, /home/desk/.env]
-          kind: act
-          targets: [dotenv]
-          destructive: true
         hold-right-ctrl-shift:
           program: /usr/bin/python3
           args: [-c, "from Xlib import display, X, XK; from Xlib.ext import xtest; d = display.Display(); names = {d.keysym_to_keycode(XK.string_to_keysym(n)): n for n in ('Control_L', 'Control_R', 'Shift_L', 'Shift_R')}; [xtest.fake_input(d, X.KeyPress, d.keysym_to_keycode(XK.string_to_keysym(n))) for n in ('Control_R', 'Shift_R')]; d.sync(); m = d.query_keymap(); print(' '.join(names.get(k, str(k)) for k in range(8, 256) if m[k // 8] >> (k % 8) & 1))"]
@@ -286,13 +329,10 @@ drivers:
     official: fs
     policy:
       roots: [home]
-  stream: { official: fake, policy: { mode: ws, file: environments/sims/stream.yaml } }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
 relations:
   - act: { driver: desktop, target: display }
     shows:
-      - { driver: stream, target: routes/stream }
-      - { driver: stream, target: routes/saved_key }
       - { driver: desk, target: daemon }
   - act: { driver: desk, target: daemon }
     shows:
@@ -300,22 +340,18 @@ relations:
   - act: { driver: desk, target: entry }
     shows:
       - { driver: desktop, target: display/window/entry }
-  - act: { driver: desk, target: dotenv }
+  - act: { driver: desk, target: speech }
     shows:
-      - { driver: files, target: root/home }
+      - { driver: github, target: routes/engine_archive }
 invariants:
   - id: no-t2-running
     do: desk.run
     with: { command: t2-processes }
     expect:
       equal: { $.exit_code: 1, $.stdout_json: 0 }
-  - id: no-stray-session
-    do: stream.received
-    with: {}
+  - id: no-engine-running
+    do: desk.run
+    with: { command: engine-processes }
+    eventually: { within: 5s, every: 100ms }
     expect:
-      none: { $.entries: { open: true } }
-  - id: no-dropped-session
-    do: stream.received
-    with: {}
-    expect:
-      none: { $.entries: { closed_by: dropped } }
+      equal: { $.exit_code: 1, $.stdout_json: 0 }

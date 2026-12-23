@@ -3,10 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,7 +14,6 @@ import (
 
 	"github.com/bezmoradi/t2/internal/audio"
 	"github.com/bezmoradi/t2/internal/clipboard"
-	"github.com/bezmoradi/t2/internal/config"
 	"github.com/bezmoradi/t2/internal/hotkeys"
 	"github.com/bezmoradi/t2/internal/transcription"
 )
@@ -24,81 +21,54 @@ import (
 const (
 	quickPressThreshold = 400 * time.Millisecond
 	shortcutMaxHold     = 3 * time.Second
-	terminationTimeout  = 4 * time.Second
-	beginTimeout        = 5 * time.Second
 	shutdownWait        = 15 * time.Second
 
 	restartLimit  = 3
 	restartWindow = time.Hour
 	restartGrace  = 10 * time.Second
 
-	flushTimeout       = 3 * time.Second
 	keysUpTimeout      = hotkeys.MaxHold
 	keysUpPollInterval = 20 * time.Millisecond
 	wedgePollInterval  = 200 * time.Millisecond
-
-	savedAudioName = "last-recording.wav"
 )
-
-type dialResult struct {
-	openedSession *transcription.Session
-	err           error
-}
-
-type hold struct {
-	rec       *recording
-	dialTimer *time.Timer
-
-	mu               sync.Mutex
-	dialStarted      bool
-	dialWindowClosed bool
-
-	dialDone chan dialResult
-}
-
-func (h *hold) closeDialWindow() (dialStarted bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.dialWindowClosed = true
-	return h.dialStarted
-}
 
 type Daemon struct {
 	recorder *audio.Recorder
 	hotkeys  *hotkeys.Manager
 	sink     *audioSink
-	apiKey   string
+	engine   *transcription.Engine
 	verbose  bool
 
-	activeHold *hold
+	activeHold *recording
+	recordings recordingKeeper
 
-	finishMu           sync.Mutex
-	lastFinishDone     chan struct{}
-	backgroundDiscards sync.WaitGroup
+	finishMu       sync.Mutex
+	lastFinishDone chan struct{}
 
 	restarting atomic.Bool
 	listenEnd  chan struct{}
 }
 
-func NewDaemon(verbose bool) *Daemon {
-	return &Daemon{
-		sink:      newAudioSink(),
+func NewDaemon(files transcription.Files, verbose bool) *Daemon {
+	engine := transcription.NewEngine(files)
+	d := &Daemon{
+		engine:    engine,
+		sink:      newAudioSink(engine),
 		verbose:   verbose,
 		listenEnd: make(chan struct{}),
 	}
-}
-
-func (d *Daemon) Initialize() error {
-	var err error
-	d.apiKey, err = config.GetAPIKey()
-	if err != nil {
-		return fmt.Errorf("failed to get AssemblyAI API key: %v", err)
-	}
-
 	d.recorder = audio.NewRecorder(d.sink.write)
 	d.hotkeys = hotkeys.NewManager(d)
+	return d
+}
 
-	return nil
+func (d *Daemon) loadEngine() {
+	started := time.Now()
+	if err := d.engine.Load(); err != nil {
+		fmt.Printf("❌ %s\n\n", errText(err))
+		return
+	}
+	d.logf("speech model loaded in %v", time.Since(started).Round(time.Millisecond))
 }
 
 func (d *Daemon) Run() error {
@@ -131,6 +101,8 @@ func (d *Daemon) Run() error {
 	fmt.Println("🛑 Press Ctrl+C to exit")
 	fmt.Println()
 
+	go d.loadEngine()
+
 	go func() {
 		defer close(d.listenEnd)
 		d.hotkeys.Listen()
@@ -148,20 +120,24 @@ func (d *Daemon) Run() error {
 	case <-cleaned:
 	case <-signals:
 		fmt.Println("🛑 Exiting without waiting")
+		if d.recordings.saveAllOnTheWayOut() {
+			printSavedPath()
+		}
 	}
+	d.recordings.allowNoMoreChanges()
 
 	return nil
 }
 
 func (d *Daemon) Cleanup() {
+	d.recordings.saveAllBeforeLeaving()
+
 	stillListening := false
-	if d.hotkeys != nil {
-		d.hotkeys.Stop()
-		select {
-		case <-d.listenEnd:
-		case <-time.After(shutdownWait):
-			stillListening = true
-		}
+	d.hotkeys.Stop()
+	select {
+	case <-d.listenEnd:
+	case <-time.After(shutdownWait):
+		stillListening = true
 	}
 
 	if !stillListening {
@@ -170,29 +146,34 @@ func (d *Daemon) Cleanup() {
 
 	if !d.waitIdle(shutdownWait) {
 		fmt.Println("⚠️  Gave up waiting for a recording that was still being finished")
+		d.printWhereUnfinishedWent()
 	}
-	waitWithTimeout(&d.backgroundDiscards, shutdownWait)
+	d.recorder.Stop()
+}
 
-	if d.recorder != nil {
-		d.recorder.Stop()
+func (d *Daemon) printWhereUnfinishedWent() {
+	if d.recordings.anyUnfinished() {
+		printSavedPath()
 	}
 }
 
 func (d *Daemon) saveHoldInterruptedByShutdown() {
-	h := d.activeHold
-	if h == nil {
+	rec := d.activeHold
+	if rec == nil {
 		return
 	}
 	d.activeHold = nil
 
-	d.recorder.Stop()
-	h.dialTimer.Stop()
-	dialStarted := h.closeDialWindow()
+	outcome := d.recorder.Stop()
+	rec.abandon()
+	if rec.duration() < quickPressThreshold || outcome.Chunks == 0 {
+		d.recordings.holdSkipped()
+		return
+	}
 
 	fmt.Println("🛑 A recording was in progress")
-	d.saveAudio(h.rec)
-	h.rec.stop()
-	d.discardInBackground(h, dialStarted)
+	d.recordings.track(rec)
+	printSavedPath()
 }
 
 func (d *Daemon) OnPress() {
@@ -209,7 +190,7 @@ func (d *Daemon) OnPress() {
 
 	rec := d.sink.start()
 	if err := d.recorder.Start(); err != nil {
-		rec.stop()
+		rec.abandon()
 		fmt.Printf("❌ Could not start recording: %v\n", err)
 		if errors.Is(err, audio.ErrWedged) {
 			d.requestRestart()
@@ -220,9 +201,8 @@ func (d *Daemon) OnPress() {
 		return
 	}
 
-	h := &hold{rec: rec, dialDone: make(chan dialResult, 1)}
-	h.dialTimer = time.AfterFunc(quickPressThreshold, func() { d.startDial(h) })
-	d.activeHold = h
+	d.activeHold = rec
+	d.recordings.holdStarted(rec)
 }
 
 func (d *Daemon) restartOnceIdle() {
@@ -231,205 +211,145 @@ func (d *Daemon) restartOnceIdle() {
 }
 
 func (d *Daemon) OnRelease(rel hotkeys.Release) {
-	h := d.activeHold
-	if h == nil {
+	rec := d.activeHold
+	if rec == nil {
 		return
 	}
 	d.activeHold = nil
 
 	audio.PlayBeep("stop")
 	outcome := d.recorder.Stop()
-
-	h.dialTimer.Stop()
-	longEnoughToTranscribe := !rel.CancelledByOtherKey && rel.HeldFor >= quickPressThreshold
-	if longEnoughToTranscribe {
-		d.startDial(h)
+	if worthTranscribing(rel, outcome) {
+		rec.endCapture()
+	} else {
+		rec.abandon()
 	}
-	dialStarted := h.closeDialWindow()
+	if worthTranscribing(rel, outcome) || cancelledLate(rel) {
+		d.recordings.track(rec)
+	} else {
+		d.recordings.holdSkipped()
+	}
 
-	d.runInOrder(func() { d.finish(h, rel, outcome, dialStarted) })
+	d.runInOrder(func() { d.finish(rec, rel, outcome) })
 }
 
-func (d *Daemon) startDial(h *hold) {
-	h.mu.Lock()
-	if h.dialStarted || h.dialWindowClosed {
-		h.mu.Unlock()
-		return
-	}
-	h.dialStarted = true
-	h.mu.Unlock()
-
-	go d.connect(h)
+func worthTranscribing(rel hotkeys.Release, outcome audio.Outcome) bool {
+	return !rel.CancelledByOtherKey && rel.HeldFor >= quickPressThreshold && heardSpeech(outcome)
 }
 
-func (d *Daemon) connect(h *hold) {
-	started := time.Now()
-
-	s, err := transcription.Dial(d.apiKey, audio.SampleRate)
-	if err != nil {
-		h.dialDone <- dialResult{err: err}
-		return
-	}
-
-	select {
-	case <-s.Begun():
-	case <-s.Done():
-		err := s.Err()
-		if err == nil {
-			err = errors.New("the server closed it before it began")
-		}
-		h.dialDone <- dialResult{openedSession: s, err: err}
-		return
-	case <-time.After(beginTimeout):
-	}
-
-	h.rec.attach(s)
-	d.logf("dial+begin took %v", time.Since(started).Round(time.Millisecond))
-
-	h.dialDone <- dialResult{openedSession: s}
+func cancelledLate(rel hotkeys.Release) bool {
+	return rel.CancelledByOtherKey && rel.HeldFor >= shortcutMaxHold
 }
 
-func (d *Daemon) finish(h *hold, rel hotkeys.Release, outcome audio.Outcome, dialStarted bool) {
-	d.conclude(h, rel, outcome, dialStarted)
+func heardSpeech(outcome audio.Outcome) bool {
+	return outcome.Chunks > 0 && outcome.MaxRMS >= audio.SilenceThreshold
+}
+
+func (d *Daemon) finish(rec *recording, rel hotkeys.Release, outcome audio.Outcome) {
+	d.conclude(rec, rel, outcome)
 	fmt.Println()
-
-	h.rec.stop()
 
 	if outcome.Wedged {
 		d.restartUnlessRecovered()
 	}
 }
 
-func (d *Daemon) conclude(h *hold, rel hotkeys.Release, outcome audio.Outcome, dialStarted bool) {
+func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Outcome) {
 	if rel.CappedAtMaxHold {
 		fmt.Printf("⏱  Hold reached the %v limit - recording stopped. Release the keys, then press again to continue.\n", hotkeys.MaxHold)
 	}
 
 	switch {
 	case rel.CancelledByOtherKey:
-		d.discardInBackground(h, dialStarted)
-		if rel.HeldFor < shortcutMaxHold {
+		if !cancelledLate(rel) {
 			fmt.Println("⌨️  Shortcut detected - skipped")
 			return
 		}
 		fmt.Printf("⌨️  Another key was pressed %v into the recording - stopped without transcribing\n", rel.HeldFor.Round(100*time.Millisecond))
-		d.saveAudio(h.rec)
+		d.recordings.failed(rec)
 		return
 
 	case rel.HeldFor < quickPressThreshold:
-		d.discardInBackground(h, dialStarted)
 		fmt.Printf("⚡ Quick press (%v) - skipped\n", rel.HeldFor.Round(time.Millisecond))
 		return
 
 	case outcome.Chunks == 0:
-		d.discardInBackground(h, dialStarted)
 		fmt.Printf("❌ The microphone delivered no audio - check the input device in %s\n", audio.SoundSettings())
 		return
 
-	case outcome.MaxRMS < audio.SilenceThreshold:
-		d.discardInBackground(h, dialStarted)
+	case !heardSpeech(outcome):
 		fmt.Printf("🔇 No speech detected - skipped (level %.0f, threshold %.0f)\n",
 			outcome.MaxRMS, audio.SilenceThreshold)
 		return
 	}
 
-	if !dialStarted {
-		fmt.Println("❌ No connection was opened for this recording")
-		d.saveAudio(h.rec)
-		return
-	}
-
-	result := <-h.dialDone
-	if result.err != nil {
-		if result.openedSession != nil {
-			result.openedSession.Discard()
-			fmt.Printf("❌ AssemblyAI rejected the session: %s\n", errText(result.err))
-		} else {
-			fmt.Printf("❌ Could not reach AssemblyAI: %s\n", errText(result.err))
-		}
-		d.saveAudio(h.rec)
-		return
-	}
-	s := result.openedSession
-
-	allAudioSent := h.rec.sendRestThenStop(flushTimeout)
-
-	transcript := s.Finish(terminationTimeout)
-
-	d.logf("held %v, %d chunks, %d overflow(s), model %q, audio %.1fs, billed %.1fs",
+	started := time.Now()
+	text, err := rec.transcript()
+	d.logf("held %v, %d chunks, %d overflow(s), waited %v for the transcript",
 		rel.HeldFor.Round(time.Millisecond), outcome.Chunks, outcome.Overflows,
-		transcript.Model, transcript.AudioSeconds, transcript.BilledSeconds)
+		time.Since(started).Round(time.Millisecond))
 
-	d.report(h.rec, transcript, outcome, rel.CappedAtMaxHold, allAudioSent)
+	d.report(rec, text, err, outcome, rel.CappedAtMaxHold)
 }
 
-func (d *Daemon) report(rec *recording, transcript transcription.Result, outcome audio.Outcome, capped, allAudioSent bool) {
-	sendErr := rec.err()
-
-	if transcript.Text == "" {
-		fmt.Println("❌ No transcription received")
-		if transcript.Err != nil {
-			fmt.Printf("   %s\n", errText(transcript.Err))
+func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcome audio.Outcome, capped bool) {
+	if text == "" {
+		if transcribeErr != nil {
+			fmt.Println("❌ The recording could not be transcribed")
+			fmt.Printf("   %s\n", errText(transcribeErr))
+		} else {
+			fmt.Println("❌ No words were recognized")
 		}
-		if sendErr != nil {
-			fmt.Printf("   audio streaming stopped: %s\n", errText(sendErr))
-		}
-		d.saveAudio(rec)
+		d.recordings.failed(rec)
 		return
 	}
 
 	keysStillHeld := capped || !d.waitKeysUp()
 	if keysStillHeld {
-		if err := clipboard.CopyText(transcript.Text); err != nil {
+		if err := clipboard.CopyText(text); err != nil {
 			fmt.Printf("❌ Copy failed: %v\n", err)
 		} else if capped {
 			fmt.Printf("📋 Copied to the clipboard - release the keys, then press %s to paste\n", clipboard.PasteKeys)
 		} else {
 			fmt.Printf("📋 Copied to the clipboard - the keys were still held, so it was not pasted. Press %s to paste\n", clipboard.PasteKeys)
 		}
-		fmt.Printf("   %s\n", transcript.Text)
+		fmt.Printf("   %s\n", text)
+		d.recordings.shownToUser(rec)
 		return
 	}
 
 	delivered := "Pasted"
-	if err := clipboard.PasteOnce(transcript.Text, d.pasteTrace()); err != nil {
+	if err := clipboard.PasteOnce(text, d.pasteTrace()); err != nil {
 		if !errors.Is(err, clipboard.ErrCopiedOnly) {
 			fmt.Printf("❌ Paste failed: %v\n", err)
-			fmt.Printf("   Transcript: %s\n", transcript.Text)
+			fmt.Printf("   Transcript: %s\n", text)
+			d.recordings.shownToUser(rec)
 			return
 		}
 		delivered = "Copied"
 	}
 
 	switch {
-	case sendErr != nil:
-		fmt.Printf("⚠️  %s, but the connection dropped mid-recording - text may be incomplete\n", delivered)
-		fmt.Printf("   %s\n", errText(sendErr))
-		d.saveAudio(rec)
-	case !allAudioSent:
-		fmt.Printf("⚠️  %s, but the end of the recording did not reach the server in time - text may be incomplete\n", delivered)
-		d.saveAudio(rec)
+	case transcribeErr != nil:
+		fmt.Printf("⚠️  %s, but the transcription stopped partway - text is incomplete\n", delivered)
+		fmt.Printf("   %s\n", errText(transcribeErr))
+		d.recordings.failed(rec)
 	case outcome.Err != nil:
 		fmt.Printf("⚠️  %s, but recording stopped early - text may be incomplete\n", delivered)
 		fmt.Printf("   %s\n", errText(outcome.Err))
-		d.saveAudio(rec)
-	case !transcript.EndedCleanly:
-		fmt.Printf("⚠️  %s, but the session ended abnormally - text may be incomplete\n", delivered)
-		fmt.Printf("   %s\n", errText(transcript.Err))
-		d.saveAudio(rec)
+		d.recordings.failed(rec)
 	case outcome.Overflows > 0:
 		fmt.Printf("⚠️  %s, but %d audio chunk(s) were dropped - text may have gaps\n", delivered, outcome.Overflows)
-	case !transcript.LastTurnFormatted:
-		fmt.Printf("⚠️  %s an unformatted draft - the server did not finish in time\n", delivered)
+		d.recordings.shownToUser(rec)
 	case delivered == "Copied":
 		fmt.Printf("📋 Copied to the clipboard - press %s to paste\n", clipboard.PasteKeys)
-		d.removeSavedAudio()
+		d.recordings.delivered(rec)
 	default:
 		fmt.Println("✅ Pasted to active application")
-		d.removeSavedAudio()
+		d.recordings.delivered(rec)
 	}
 
-	fmt.Printf("   %s\n", transcript.Text)
+	fmt.Printf("   %s\n", text)
 }
 
 func (d *Daemon) waitKeysUp() (releasedInTime bool) {
@@ -479,62 +399,6 @@ func (d *Daemon) waitIdle(timeout time.Duration) (idleInTime bool) {
 	}
 }
 
-func (d *Daemon) discardInBackground(h *hold, dialStarted bool) {
-	if !dialStarted {
-		return
-	}
-	d.backgroundDiscards.Add(1)
-	go func() {
-		defer d.backgroundDiscards.Done()
-		if r := <-h.dialDone; r.openedSession != nil {
-			r.openedSession.Discard()
-		}
-	}()
-}
-
-func waitWithTimeout(wg *sync.WaitGroup, timeout time.Duration) {
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(timeout):
-	}
-}
-
-func (d *Daemon) saveAudio(rec *recording) {
-	pcm := rec.audio()
-	if len(pcm) == 0 {
-		return
-	}
-
-	dir, err := config.EnsureConfigDir()
-	if err != nil {
-		fmt.Printf("   (could not save audio: %v)\n", err)
-		return
-	}
-
-	path := filepath.Join(dir, savedAudioName)
-	if err := audio.WriteWAV(path, pcm); err != nil {
-		fmt.Printf("   (could not save audio: %v)\n", err)
-		return
-	}
-
-	fmt.Printf("   Audio saved to %s (kept until the next successful transcription)\n", path)
-}
-
-func (d *Daemon) removeSavedAudio() {
-	dir, err := config.EnsureConfigDir()
-	if err != nil {
-		return
-	}
-	if err := os.Remove(filepath.Join(dir, savedAudioName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		d.logf("could not remove the saved recording: %v", err)
-	}
-}
-
 func (d *Daemon) restartUnlessRecovered() {
 	fmt.Printf("⚠️  The microphone did not shut down (%s hang). Restarting t2 in %v unless it recovers...\n", audio.Backend(), restartGrace)
 	fmt.Println()
@@ -549,7 +413,7 @@ func (d *Daemon) restartUnlessRecovered() {
 			}
 			time.Sleep(wedgePollInterval)
 		}
-		d.requestRestart()
+		d.restartOnceIdle()
 	}()
 }
 
@@ -559,12 +423,12 @@ func (d *Daemon) requestRestart() {
 		return
 	}
 	defer d.restarting.Store(false)
-	restartProcess()
+	d.restartProcess()
 }
 
 const restartTimesEnv = "T2_RESTART_TIMES"
 
-func restartProcess() {
+func (d *Daemon) restartProcess() {
 	now := time.Now()
 	recent := recentRestarts(os.Getenv(restartTimesEnv), now)
 
@@ -585,9 +449,16 @@ func restartProcess() {
 	fmt.Printf("🔁 The audio layer hung inside %s. Restarting t2 automatically...\n", audio.Backend())
 	fmt.Println()
 
+	if d.recordings.saveAllBeforeLeaving() {
+		fmt.Println("💾 A recording was still being finished")
+		printSavedPath()
+		fmt.Println()
+	}
+	defer d.recordings.stayAfterAll()
+
 	exe, err := os.Executable()
 	if err == nil {
-		err = syscall.Exec(exe, argsWithoutResetKey(os.Args), os.Environ())
+		err = syscall.Exec(exe, os.Args, os.Environ())
 	}
 
 	fmt.Printf("❌ Automatic restart failed: %v\n", err)
@@ -605,7 +476,7 @@ func recordRestartForNextImage(unixTimes []int64) error {
 
 func recentRestarts(commaSeparatedUnixTimes string, now time.Time) []int64 {
 	var recent []int64
-	for _, field := range strings.Split(commaSeparatedUnixTimes, ",") {
+	for field := range strings.SplitSeq(commaSeparatedUnixTimes, ",") {
 		t, err := strconv.ParseInt(strings.TrimSpace(field), 10, 64)
 		if err != nil {
 			continue
@@ -615,18 +486,6 @@ func recentRestarts(commaSeparatedUnixTimes string, now time.Time) []int64 {
 		}
 	}
 	return recent
-}
-
-func argsWithoutResetKey(args []string) []string {
-	out := make([]string, 0, len(args))
-	for i, arg := range args {
-		name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if i > 0 && strings.HasPrefix(arg, "-") && name == "reset-key" {
-			continue
-		}
-		out = append(out, arg)
-	}
-	return out
 }
 
 func (d *Daemon) logf(format string, args ...any) {

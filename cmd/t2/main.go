@@ -1,33 +1,42 @@
 package main
 
 import (
-	"encoding/json"
+	"bufio"
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"golang.org/x/term"
 
 	"github.com/bezmoradi/t2/internal/app"
-	"github.com/bezmoradi/t2/internal/config"
+	"github.com/bezmoradi/t2/internal/speechfiles"
+	"github.com/bezmoradi/t2/internal/transcription"
 	"github.com/bezmoradi/t2/internal/version"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == transcription.HelperCommand {
+		if err := transcription.RunHelper(os.Args[2:]); err != nil {
+			log.Fatalf("%v", err)
+		}
+		return
+	}
+
 	var (
-		resetKey    = flag.Bool("reset-key", false, "Reset/reconfigure AssemblyAI API key")
-		showConfig  = flag.Bool("show-config", false, "Show current configuration location")
-		showVersion = flag.Bool("version", false, "Show current version")
-		verbose     = flag.Bool("v", false, "Print per-recording diagnostics (timings, model, billed seconds)")
+		downloadModel = flag.Bool("download-model", false, "Download the speech engine and model without asking, then exit")
+		showVersion   = flag.Bool("version", false, "Show current version")
+		verbose       = flag.Bool("v", false, "Print per-recording diagnostics (timings, chunks, paste)")
 	)
 	flag.Parse()
 
 	if *showVersion {
-		handleShowVersion()
-		return
-	}
-
-	if *showConfig {
-		handleShowConfig()
+		fmt.Printf("T2 (Talk to Text) %s\n", version.VERSION)
 		return
 	}
 
@@ -37,80 +46,62 @@ func main() {
 	}
 	defer instanceLock.Close()
 
-	if *resetKey {
-		handleResetKey()
+	files, installed, err := speechfiles.Installed()
+	if err != nil {
+		log.Fatalf("Failed to find the speech model: %v", err)
+	}
+	if *downloadModel && installed {
+		fmt.Println("✅ The speech engine and model are already downloaded")
+		return
+	}
+	if !installed {
+		if !*downloadModel {
+			askToDownload()
+		}
+		download()
+	}
+	if *downloadModel {
+		return
 	}
 
 	go version.NotifyIfOutdated(os.Stdout)
 
-	daemon := app.NewDaemon(*verbose)
-	if err := daemon.Initialize(); err != nil {
-		log.Fatalf("Failed to initialize daemon: %v", err)
-	}
-
-	if err := daemon.Run(); err != nil {
+	if err := app.NewDaemon(files, *verbose).Run(); err != nil {
 		log.Fatalf("Daemon error: %v", err)
 	}
 }
 
-func handleShowConfig() {
-	configPath, err := config.GetConfigPath()
+func askToDownload() {
+	fmt.Println("🎧 t2 transcribes on this computer, with no account, no key and no cost.")
+	fmt.Printf("   It needs its speech engine (sherpa-onnx) and model (NVIDIA Parakeet TDT 0.6B v2, English only): a single download of %d MB.\n", speechfiles.DownloadMB())
+
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		log.Fatalf("The speech model isn't downloaded yet, and there is no terminal to ask on. Run: %s", speechfiles.DownloadCommand)
+	}
+
+	fmt.Print("   Download it now? (y/n): ")
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	if err != nil || (answer != "y" && answer != "yes") {
+		log.Fatalf("Nothing was downloaded. To download it later, run: %s", speechfiles.DownloadCommand)
+	}
+}
+
+func download() {
+	folder, err := speechfiles.Folder()
 	if err != nil {
-		fmt.Printf("❌ Error getting config path: %v\n", err)
-		os.Exit(1)
+		log.Fatalf("Failed to find your home folder: %v", err)
 	}
+	fmt.Printf("⬇️  Downloading %d MB into %s\n", speechfiles.DownloadMB(), folder)
 
-	if _, err := os.Stat(configPath); os.IsNotExist(err) {
-		fmt.Println("📝 Config file does not exist yet")
-		return
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err = speechfiles.Download(ctx, os.Stdout)
+	if errors.Is(err, context.Canceled) {
+		log.Fatal("The download was stopped, and the unfinished files were deleted.")
 	}
-
-	fmt.Printf("📁 Config file location: %s\n", configPath)
-	fmt.Println()
-
-	content, err := os.ReadFile(configPath)
 	if err != nil {
-		fmt.Printf("❌ Error reading config file: %v\n", err)
-		return
+		log.Fatalf("Download failed: %v\nTo try again, run: %s", err, speechfiles.DownloadCommand)
 	}
-
-	var cfg config.Config
-	if err := json.Unmarshal(content, &cfg); err != nil {
-		fmt.Println("📋 Config file is present but could not be parsed")
-		return
-	}
-
-	fmt.Printf("🔑 AssemblyAI key: %s\n", maskKey(cfg.AssemblyAIKey))
-	if os.Getenv("ASSEMBLYAI_API_KEY") != "" {
-		fmt.Println("⚠️  ASSEMBLYAI_API_KEY is set in your environment and is used instead of this one.")
-	}
-}
-
-func maskKey(key string) string {
-	if key == "" {
-		return "(not set)"
-	}
-	if len(key) <= 8 {
-		return "********"
-	}
-	return key[:4] + "…" + key[len(key)-4:]
-}
-
-func handleResetKey() {
-	configPath, _ := config.GetConfigPath()
-	if err := os.Remove(configPath); err != nil && !os.IsNotExist(err) {
-		fmt.Printf("⚠️  Warning: Failed to remove existing config: %v\n", err)
-	}
-
-	fmt.Println("🔄 Saved API key removed.")
-
-	if os.Getenv("ASSEMBLYAI_API_KEY") != "" {
-		fmt.Println("⚠️  ASSEMBLYAI_API_KEY is still set in your environment and will be used instead.")
-	} else {
-		fmt.Println("   You'll be prompted for a new one.")
-	}
-}
-
-func handleShowVersion() {
-	fmt.Printf("T2 (Talk to Text) %s\n", version.VERSION)
+	fmt.Println("✅ Downloaded and checked. From now on t2 transcribes without a network connection.")
 }

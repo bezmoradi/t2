@@ -1,0 +1,280 @@
+scenarios:
+  - id: SPF-001
+    name: without the speech model and with no terminal, t2 says what to run, downloads nothing and exits 1, but has taken a private lock
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: files-aside
+        do: desk.run
+        with: { command: remove-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-there
+        do: desk.run
+        with: { command: speech-files }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: { where: { $.route: engine_archive } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: refused
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          matches: { $.stdout_text: "(?s).*NVIDIA Parakeet TDT 0\\.6B v2, English only.*a single download of 67[0-9] MB\\.\n" }
+          contains: { $.stderr_text: "The speech model isn't downloaded yet, and there is no terminal to ask on. Run: t2 --download-model\n" }
+      - id: requests
+        do: github.received
+        with: { after: "${mark}", where: { $.route: engine_archive } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+      - id: folder-private
+        do: files.read
+        with: { root: home, path: .config/t2 }
+        expect: { equal: { $.exists: true, $.type: folder, $.mode: "0700" } }
+      - id: lock-private
+        do: files.read
+        with: { root: home, path: .config/t2/t2.lock }
+        expect: { equal: { $.exists: true, $.type: file, $.mode: "0600" } }
+    cleanup:
+      - id: restore
+        do: desk.run
+        with: { command: restore-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SPF-002
+    name: on a terminal, t2 asks before downloading, and answering n downloads nothing
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: files-aside
+        do: desk.run
+        with: { command: remove-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-there
+        do: desk.run
+        with: { command: speech-files }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: { where: { $.route: engine_archive } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-on-terminal, env: { T2_NO_UPDATE_CHECK: "1" }, cols: 200 }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s).*a single download of 67[0-9] MB\\..*Download it now\\? \\(y/n\\): " }
+      - id: answer
+        do: desk.stdin
+        on: daemon
+        with: { text: "n\r" }
+        expect: { equal: { $.closed: false } }
+      - id: declined
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stdout_text: "Nothing was downloaded. To download it later, run: t2 --download-model" }
+      - id: requests
+        do: github.received
+        with: { after: "${mark}", where: { $.route: engine_archive } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: restore
+        do: desk.run
+        with: { command: restore-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SPF-003
+    name: on a terminal, answering y starts the download, and a file that isn't the pinned one is refused and deleted
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: files-aside
+        do: desk.run
+        with: { command: remove-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-there
+        do: desk.run
+        with: { command: speech-files }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: { where: { $.route: engine_archive } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-on-terminal, env: { T2_NO_UPDATE_CHECK: "1" }, cols: 200 }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s).*a single download of 67[0-9] MB\\..*Download it now\\? \\(y/n\\): " }
+      - id: answer
+        do: desk.stdin
+        on: daemon
+        with: { text: "y\r" }
+        expect: { equal: { $.closed: false } }
+      - id: rejected
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stdout_text: "the file isn't the one t2 expects (its SHA-256 differs), so it was thrown away" }
+          excludes: { $.stdout_text: "Daemon Started" }
+      - id: requests
+        do: github.received
+        with: { after: "${mark}", where: { $.route: engine_archive } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: nothing-kept
+        do: desk.run
+        with: { command: speech-files }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "/home/desk/.local/share/t2\n" } }
+    cleanup:
+      - id: restore
+        do: desk.run
+        with: { command: restore-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SPF-004
+    name: --download-model downloads without asking, and an error from the server leaves nothing behind
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: files-aside
+        do: desk.run
+        with: { command: remove-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-there
+        do: desk.run
+        with: { command: speech-files }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: { where: { $.route: engine_archive } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: unavailable
+        do: github.respond
+        as: unavailable
+        with: { route: engine_archive, answers: [{ status: 503, json: { message: unavailable } }], for: 2m }
+        expect: { equal: { $.active: true } }
+      - id: download
+        do: desk.run
+        timeout: 30s
+        with: { command: t2-download-model }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "the server answered 503" }
+          excludes: { $.stdout_text: "Downloaded and checked" }
+      - id: requests
+        do: github.received
+        with: { after: "${mark}", where: { $.route: engine_archive } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: nothing-kept
+        do: desk.run
+        with: { command: speech-files }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "/home/desk/.local/share/t2\n" } }
+    cleanup:
+      - id: restore
+        do: desk.run
+        with: { command: restore-speech-files }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SPF-005
+    name: with the files in place, --download-model asks the network for nothing
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: mark
+        do: github.received
+        with: { where: { $.route: engine_archive } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: download
+        do: desk.run
+        timeout: 30s
+        with: { command: t2-download-model }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "✅ The speech engine and model are already downloaded\n" } }
+      - id: requests
+        do: github.received
+        with: { after: "${mark}", where: { $.route: engine_archive } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

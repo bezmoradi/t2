@@ -74,8 +74,36 @@ jobs:
             echo "approved_head=$approved_head"
           } >> "$GITHUB_OUTPUT"
 
+  reuse:
+    name: Proctor reuse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      attestations: read
+    outputs:
+      reuse: ${{ steps.reuse.outputs.reuse || 'false' }}
+      run_url: ${{ steps.reuse.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/reuse-pr-verdict.sh
+          sparse-checkout-cone-mode: false
+      - name: Decide whether main's push reuses the passing verdict of the pull request run that tested the same file tree
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/reuse-pr-verdict.sh proctor.yml "Proctor verdict"
+
   build:
     name: Proctor build
+    needs: [reuse]
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -111,11 +139,13 @@ jobs:
   verify:
     name: Proctor run
     needs: [approval, build]
+    if: ${{ !cancelled() && needs.approval.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
+      attestations: write
     outputs:
       proctor-version: ${{ steps.proctor.outputs.version }}
     steps:
@@ -167,16 +197,36 @@ jobs:
           path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
           retention-days: 14
           if-no-files-found: error
+      - name: Attest the passing report, so main's push can check which run made it before reusing its verdict
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          create-storage-record: false
 
   verdict:
     name: Proctor verdict
-    needs: [approval, build, verify]
+    needs: [approval, reuse, build, verify]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
+      - name: The approval job succeeded and main's push reuses a pull request run's passing verdict for the same file tree
+        if: needs.reuse.outputs.reuse == 'true'
+        env:
+          APPROVAL: ${{ needs.approval.result }}
+          REUSE: ${{ needs.reuse.result }}
+          RUN_URL: ${{ needs.reuse.outputs.run_url }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ] || [ "$APPROVAL" != success ] || [ "$REUSE" != success ] || [ -z "$RUN_URL" ]; then
+            echo "::error::A reused verdict needs a push to main whose approval and reuse jobs succeeded and a run to reuse; the event is $GITHUB_EVENT_NAME, approval '$APPROVAL', reuse '$REUSE', run '${RUN_URL:-none}'."
+            exit 1
+          fi
+          echo "Proctor verdict reused from $RUN_URL, which passed on a file tree identical to $GITHUB_SHA's."
       - name: Download this attempt's report
+        if: needs.reuse.outputs.reuse != 'true'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -184,10 +234,12 @@ jobs:
           path: ${{ runner.temp }}/report
       - name: Set up Proctor
         id: proctor
+        if: needs.reuse.outputs.reuse != 'true'
         uses: bezmoradi/proctor/actions/setup-proctor@caacb8423cd82d7da054ef8c11df8493974104e6
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
-      - name: Every job succeeded and the report is a passing authoritative run of this commit
+      - name: Every job of the full run succeeded and the report is a passing authoritative run of this commit
+        if: needs.reuse.outputs.reuse != 'true'
         env:
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
           NEEDS: ${{ toJSON(needs) }}
@@ -199,4 +251,4 @@ jobs:
             set -- --protected-changes "$CHANGES"
           fi
           "$PROCTOR_BIN/proctor" report verdict "$RUNNER_TEMP/report/report-$GITHUB_RUN_ATTEMPT.json" \
-            --github --needs "$NEEDS" --proctor-version "$VERSION" --proof desk/sandbox "$@"
+            --github --needs "$(jq -c 'del(.reuse)' <<< "$NEEDS")" --proctor-version "$VERSION" --proof desk/sandbox "$@"

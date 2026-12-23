@@ -24,7 +24,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
         expect: { equal: { $.started: true } }
       - id: stopped
         do: desk.output
@@ -69,7 +69,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0, WSL_DISTRO_NAME: Ubuntu } }
         expect: { equal: { $.started: true } }
       - id: stopped
         do: desk.output
@@ -114,7 +114,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
         expect: { equal: { $.started: true } }
       - id: waiting
         do: desk.output
@@ -171,7 +171,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
         expect: { equal: { $.started: true } }
       - id: waiting
         do: desk.output
@@ -216,7 +216,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", DISPLAY: ":98" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", DISPLAY: ":98" } }
         expect: { equal: { $.started: true } }
       - id: waiting
         do: desk.output

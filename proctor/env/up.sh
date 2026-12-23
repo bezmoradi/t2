@@ -5,10 +5,12 @@ dir=${PROCTOR_INSTANCE_DIR:?}
 index=${PROCTOR_INSTANCE:?}
 base=$((18340 + 10 * (index - 1)))
 github_port=$((base + 1))
-streaming_port=$((base + 2))
 container="$name-desk"
 docker_bin=$(command -v docker)
 docker_socket=/var/run/docker.sock
+sim_bind=${T2_PROCTOR_SIM_BIND:-127.0.0.1}
+sim_host=$sim_bind
+[ "$sim_bind" != 0.0.0.0 ] || sim_host=127.0.0.1
 arch=$(docker version --format '{{.Server.Arch}}')
 program_dir=$dir/program
 rm -rf "$program_dir"
@@ -37,32 +39,25 @@ certs="$dir/certs"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$certs/ca.key" -out "$certs/ca.pem" -days 2 -subj "/CN=$name-sim-ca" \
 	-addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout "$certs/sim.key" -out "$certs/sim.csr" -subj "/CN=$name-sim" 2>/dev/null
-printf 'subjectAltName=DNS:api.github.com,DNS:streaming.assemblyai.com,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$certs/ext"
+printf 'subjectAltName=DNS:api.github.com,DNS:github.com,DNS:huggingface.co,IP:%s\nextendedKeyUsage=serverAuth\n' "$sim_host" >"$certs/ext"
 openssl x509 -req -in "$certs/sim.csr" -CA "$certs/ca.pem" -CAkey "$certs/ca.key" -CAcreateserial -out "$certs/sim.pem" -days 2 -extfile "$certs/ext" 2>/dev/null
 rm -f "$certs/ca.key" "$certs/sim.csr"
-start_sim() {
-	sim=$1
-	routes=$2
-	port=$3
-	proctor-sim "$sim" --file "$routes" --addr "${T2_PROCTOR_SIM_BIND:-127.0.0.1}:$port" --cert "$certs/sim.pem" --key "$certs/sim.key" >"$dir/sim-$sim.log" 2>&1 &
-	echo $! >"$dir/sim-$sim.pid"
-	i=0
-	until curl -fsS --cacert "$certs/ca.pem" "https://127.0.0.1:$port/__proctor/routes" >/dev/null 2>&1; do
-		i=$((i + 1))
-		if ! kill -0 "$(cat "$dir/sim-$sim.pid")" 2>/dev/null || [ "$i" -ge 50 ]; then
-			cat "$dir/sim-$sim.log" >&2
-			exit 1
-		fi
-		sleep 0.1
-	done
-}
-start_sim http proctor/environments/sims/github.yaml "$github_port"
-start_sim ws proctor/environments/sims/stream.yaml "$streaming_port"
+proctor-sim http --file proctor/environments/sims/github.yaml --addr "$sim_bind:$github_port" --cert "$certs/sim.pem" --key "$certs/sim.key" >"$dir/sim-http.log" 2>&1 &
+echo $! >"$dir/sim-http.pid"
+i=0
+until curl -fsS --cacert "$certs/ca.pem" "https://$sim_host:$github_port/__proctor/routes" >/dev/null 2>&1; do
+	i=$((i + 1))
+	if ! kill -0 "$(cat "$dir/sim-http.pid")" 2>/dev/null || [ "$i" -ge 50 ]; then
+		cat "$dir/sim-http.log" >&2
+		exit 1
+	fi
+	sleep 0.1
+done
 docker rm -f "$container" >/dev/null 2>&1 || true
 docker run -d --name "$container" --label proctor-adopt=t2 --label "proctor-instance=$name" \
 	--memory 768m --cpus 2 --sysctl net.ipv4.ip_unprivileged_port_start=0 --tmpfs /dev/input:mode=1777 \
-	--add-host host.docker.internal:host-gateway --add-host api.github.com:127.0.0.2 --add-host streaming.assemblyai.com:127.0.0.3 \
-	-e "DESK_GITHUB_PORT=$github_port" -e "DESK_STREAMING_PORT=$streaming_port" \
+	--add-host host.docker.internal:host-gateway --add-host api.github.com:127.0.0.2 --add-host github.com:127.0.0.2 --add-host huggingface.co:127.0.0.2 \
+	-e "DESK_GITHUB_PORT=$github_port" \
 	-v "$certs/ca.pem:/certs/ca.pem:ro" -v "$program:/opt/t2/t2:ro" \
 	proctor-adopt-t2-desk:dev >/dev/null
 i=0
@@ -85,15 +80,12 @@ drivers:
   files:
     container: { name: $container, socket: $docker_socket }
     roots: { home: /home/desk }
-  stream:
-    endpoint: https://127.0.0.1:$streaming_port
-    ca_bundle: $certs/ca.pem
   github:
-    endpoint: https://127.0.0.1:$github_port
+    endpoint: https://$sim_host:$github_port
     ca_bundle: $certs/ca.pem
 YAML
 if [ -n "${T2_PROCTOR_PROGRAM:-}" ]; then
 	printf 'programs:\n  t2: { path: "%s", built_sha256: "%s" }\n' "$program" "$T2_PROCTOR_PROGRAM_SHA256" >>"$dir/binding.yaml.part"
 fi
 mv -f "$dir/binding.yaml.part" "$dir/binding.yaml"
-echo "up: $container, github sim on $github_port, streaming sim on $streaming_port"
+echo "up: $container, github sim on $github_port"

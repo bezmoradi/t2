@@ -14,6 +14,27 @@ The script:
 
 `latest` is the newest published release that isn't a prerelease; `releases/download/v<version>/install.sh` installs that version.
 
+## The speech model
+
+t2 transcribes on your computer, with NVIDIA's Parakeet TDT 0.6B v2 model (English only) running in the sherpa-onnx engine. The first run shows the size and asks before downloading them:
+
+```text
+🎧 t2 transcribes on this computer, with no account, no key and no cost.
+   It needs its speech engine (sherpa-onnx) and model (NVIDIA Parakeet TDT 0.6B v2, English only): a single download of 674 MB.
+   Download it now? (y/n):
+```
+
+- **Download:** 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
+- **Disk:** about 700 MB in `~/.local/share/t2`. While downloading, t2 needs about 15 MB more.
+- **Memory:** about 0.9 GB while t2 runs, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
+- **Network:** none after the download, except the [update check](#update).
+
+`t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the engine and model, delete `~/.local/share/t2`.
+
+On Linux the engine needs glibc 2.17 or later and `libstdc++`, which desktop distributions have. t2 doesn't run on distributions built on musl, such as Alpine.
+
+Versions up to v1.4.3 transcribed through AssemblyAI and saved an API key in `~/.config/t2/config.json`. t2 no longer reads that file or `ASSEMBLYAI_API_KEY`: delete the file, and revoke the key if nothing else uses it.
+
 ## Install somewhere else
 
 Set `T2_INSTALL_DIR` to the folder to install into:
@@ -24,7 +45,7 @@ curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh |
 
 ## Update
 
-Run the same command again. When a newer release is out, `t2` says so at startup and prints the command that updates the `t2` in the folder it runs from.
+Run the same command again. When a newer release is out, `t2` says so at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
 
 To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
 

@@ -32,7 +32,7 @@ func PlayBeep(beepType string) {
 	if err := cmd.Start(); err != nil {
 		return
 	}
-	go cmd.Wait()
+	go func() { _ = cmd.Wait() }()
 }
 
 var (

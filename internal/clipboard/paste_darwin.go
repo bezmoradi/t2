@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/bezmoradi/t2/internal/boundedtool"
 )
 
 const PasteKeys = "Cmd+V"
@@ -88,7 +90,7 @@ func CopyText(text string) error {
 
 	cmd := exec.Command("pbcopy")
 	cmd.Stdin = strings.NewReader(text)
-	if err := runForAtMost(cmd, clipboardToolTimeout); err != nil {
+	if err := boundedtool.RunForAtMost(cmd, clipboardToolTimeout); err != nil {
 		return fmt.Errorf("failed to copy to clipboard: pbcopy: %v", err)
 	}
 
@@ -180,7 +182,7 @@ func scriptAnswerWithin(cmd *exec.Cmd, limit time.Duration) (string, error) {
 	cmd.Stdout = answer
 	cmd.Stderr = complaints
 
-	exited, err := startReapedInBackground(cmd)
+	exited, err := boundedtool.StartReapedInBackground(cmd)
 	if err != nil {
 		return "", err
 	}
@@ -195,7 +197,7 @@ func scriptAnswerWithin(cmd *exec.Cmd, limit time.Duration) (string, error) {
 		}
 		return strings.TrimSpace(string(answer.received)), nil
 	case <-time.After(limit):
-		return "", complaints.explain(fmt.Errorf("osascript %w (%v)", killWithoutWaitingForExit(cmd), limit))
+		return "", complaints.explain(fmt.Errorf("osascript %w (%v)", boundedtool.KillWithoutWaitingForExit(cmd), limit))
 	}
 }
 
@@ -203,7 +205,7 @@ func clipboardContentAfterPaste(text string) string {
 	var current bytes.Buffer
 	cmd := exec.Command("pbpaste")
 	cmd.Stdout = &current
-	err := runForAtMost(cmd, clipboardToolTimeout)
+	err := boundedtool.RunForAtMost(cmd, clipboardToolTimeout)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("clipboard unreadable after the paste (%v)", err)

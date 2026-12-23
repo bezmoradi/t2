@@ -139,12 +139,16 @@ jobs:
             (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x t2)
             kind=$(file -b "$check/$name/t2")
             case $kind in
-            "ELF 64-bit"*" ${target#*:},"*"statically linked"*) ;;
+            "ELF 64-bit"*" ${target#*:},"*"dynamically linked"*) ;;
             *)
-              echo "::error::$name/t2 is $kind, not a static ${target#*:} program."
+              echo "::error::$name/t2 is $kind, not a ${target#*:} program that can load the speech engine."
               exit 1
               ;;
             esac
+            if go version -m "$check/$name/t2" | grep -q 'CGO_ENABLED=1'; then
+              echo "::error::$name/t2 was built with cgo."
+              exit 1
+            fi
           done
           got=$("$RUNNER_TEMP/check/t2-$VERSION-linux-amd64/t2-$VERSION-linux-amd64/t2" --version)
           if [ "$got" != "T2 (Talk to Text) v$VERSION" ]; then

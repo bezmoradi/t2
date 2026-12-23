@@ -1,7 +1,7 @@
 package audio
 
 import (
-	"context"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/bezmoradi/t2/internal/boundedtool"
 )
 
 const (
@@ -91,7 +93,7 @@ func Limitation() string {
 		return fmt.Sprintf("cannot reach the sound server, so t2 cannot record (pactl: %v)", err)
 	}
 	var mics, monitors []string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -114,23 +116,23 @@ func Limitation() string {
 }
 
 func pactl(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), pactlTimeout)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "pactl", args...).Output()
-	if ctx.Err() != nil {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command("pactl", args...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := boundedtool.RunForAtMost(cmd, pactlTimeout)
+	stillWritingToBuffers := errors.Is(err, boundedtool.ErrTimedOut)
+	if stillWritingToBuffers {
 		return "", fmt.Errorf("no answer within %v", pactlTimeout)
 	}
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			if stderr := strings.TrimSpace(string(exitErr.Stderr)); stderr != "" {
-				firstLine := strings.SplitN(stderr, "\n", 2)[0]
-				return "", errors.New(firstLine)
-			}
+		firstLine, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
+		if firstLine != "" {
+			return "", errors.New(firstLine)
 		}
 		return "", err
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(stdout.String()), nil
 }
 
 func (p *parecord) pump(out io.Reader) {
@@ -200,11 +202,11 @@ func (p *parecord) Overflows() int {
 }
 
 func (p *parecord) Close() error {
-	p.cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-p.reaped:
 	case <-time.After(parecordTermGrace):
-		p.cmd.Process.Kill()
+		_ = p.cmd.Process.Kill()
 		<-p.reaped
 	}
 	return nil

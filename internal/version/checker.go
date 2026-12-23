@@ -33,8 +33,8 @@ func NotifyIfOutdated(w io.Writer) {
 	if latest == "" {
 		return
 	}
-	notice := fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n  curl -fsSL %s | %ssh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
-		latest, VERSION, installScriptURL, installDirPrefix(), UpdateMessage)
+	notice := fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n%sSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
+		latest, VERSION, updateInstructions(), UpdateMessage)
 	_, _ = io.WriteString(w, notice)
 }
 
@@ -80,18 +80,25 @@ func isReleaseTag(tag string) bool {
 	return semver.IsValid(tag) && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
 }
 
-func installDirPrefix() string {
+func updateInstructions() string {
+	dir, printable := folderOfThisProgram()
+	if !printable {
+		return fmt.Sprintf("  curl -fsSL %s | sh\n", installScriptURL) +
+			"This command installs into the default folder, so it doesn't update the t2 you are running, whose folder it can't show here. " +
+			"To update this one, set T2_INSTALL_DIR to the folder that holds it.\n"
+	}
+	return fmt.Sprintf("  curl -fsSL %s | T2_INSTALL_DIR='%s' sh\n", installScriptURL, strings.ReplaceAll(dir, "'", `'\''`))
+}
+
+func folderOfThisProgram() (dir string, printable bool) {
 	exe, err := os.Executable()
 	if err != nil {
-		return ""
+		return "", false
 	}
 	exe, err = filepath.EvalSymlinks(exe)
 	if err != nil {
-		return ""
+		return "", false
 	}
-	dir := filepath.Dir(exe)
-	if !filepath.IsAbs(dir) || transcription.Sanitize(dir) != dir {
-		return ""
-	}
-	return "T2_INSTALL_DIR='" + strings.ReplaceAll(dir, "'", `'\''`) + "' "
+	dir = filepath.Dir(exe)
+	return dir, filepath.IsAbs(dir) && transcription.Sanitize(dir) == dir
 }

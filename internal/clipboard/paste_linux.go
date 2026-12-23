@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/bezmoradi/t2/internal/boundedtool"
 )
 
 const PasteKeys = "Ctrl+V"
@@ -83,8 +85,8 @@ func runWithoutCapturingOutput(t tool, input string, timeout time.Duration, extr
 	if len(extraEnv) > 0 {
 		cmd.Env = append(os.Environ(), extraEnv...)
 	}
-	err := runForAtMost(cmd, timeout)
-	if errors.Is(err, errToolTimedOut) {
+	err := boundedtool.RunForAtMost(cmd, timeout)
+	if errors.Is(err, boundedtool.ErrTimedOut) {
 		return fmt.Errorf("%s %w (%v)", t.args[0], err, timeout)
 	}
 	if err != nil {
@@ -147,7 +149,7 @@ func copyThenType(text string) error {
 
 	typingTimeout := toolTimeout + time.Duration(utf8.RuneCountInString(text))*typingTimeoutPerChar
 	err := runWithoutCapturingOutput(wtypeTextFromStdin, text, typingTimeout, forceUTF8Locale)
-	stoppedPartway := errors.Is(err, errToolTimedOut)
+	stoppedPartway := errors.Is(err, boundedtool.ErrTimedOut)
 	switch {
 	case err == nil:
 		return nil

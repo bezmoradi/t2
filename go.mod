@@ -3,7 +3,7 @@ module github.com/bezmoradi/t2
 go 1.27.3
 
 require (
-	github.com/gorilla/websocket v1.5.3
+	github.com/ebitengine/purego v0.11.3
 	github.com/jezek/xgb v1.3.1
 	golang.org/x/mod v0.41.0
 	golang.org/x/term v0.47.0

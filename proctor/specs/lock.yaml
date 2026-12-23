@@ -12,7 +12,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: first
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: first-running
         do: desk.output
@@ -25,7 +25,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: second
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: second-refused
         do: desk.output
@@ -60,7 +60,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: third
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: third-running
         do: desk.output

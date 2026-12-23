@@ -225,5 +225,5 @@ func (t *stderrTail) lastLine() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	lines := strings.Split(strings.TrimSpace(string(t.buf)), "\n")
-	return Sanitize(lines[len(lines)-1])
+	return lines[len(lines)-1]
 }

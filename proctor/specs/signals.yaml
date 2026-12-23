@@ -639,3 +639,73 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-009
+    name: a second signal while the microphone is still being stopped leaves the dictation just released saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-wedging, env: { T2_NO_UPDATE_CHECK: "1", DESK_WEDGES: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: shutting-down
+        do: desk.output
+        on: daemon
+        eventually: { within: 2s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🛑 Shutting down...\n" }
+      - id: interrupt
+        do: desk.signal
+        on: daemon
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: desk.output
+        on: daemon
+        eventually: { within: 2s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Exiting without waiting\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+          excludes: { $.stdout_text: "The microphone did not shut down" }
+      - id: saved
+        do: desk.run
+        with: { command: saved-loudness }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_json.loudness: "[L.]*L{8,}[L.]*" }
+          at_least: { $.stdout_json.seconds: 1.2 }
+          at_most: { $.stdout_json.seconds: 2.2 }
+      - id: private
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect: { equal: { $.exists: true, $.mode: "0600" } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

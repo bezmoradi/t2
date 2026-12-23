@@ -120,7 +120,9 @@ func (d *Daemon) Run() error {
 	case <-cleaned:
 	case <-signals:
 		fmt.Println("🛑 Exiting without waiting")
-		d.printWhereUnfinishedWent()
+		if d.recordings.saveAllOnTheWayOut() {
+			printSavedPath()
+		}
 	}
 	d.recordings.allowNoMoreChanges()
 
@@ -165,6 +167,7 @@ func (d *Daemon) saveHoldInterruptedByShutdown() {
 	outcome := d.recorder.Stop()
 	rec.abandon()
 	if rec.duration() < quickPressThreshold || outcome.Chunks == 0 {
+		d.recordings.holdSkipped()
 		return
 	}
 
@@ -199,6 +202,7 @@ func (d *Daemon) OnPress() {
 	}
 
 	d.activeHold = rec
+	d.recordings.holdStarted(rec)
 }
 
 func (d *Daemon) restartOnceIdle() {
@@ -222,6 +226,8 @@ func (d *Daemon) OnRelease(rel hotkeys.Release) {
 	}
 	if worthTranscribing(rel, outcome) || cancelledLate(rel) {
 		d.recordings.track(rec)
+	} else {
+		d.recordings.holdSkipped()
 	}
 
 	d.runInOrder(func() { d.finish(rec, rel, outcome) })

@@ -139,7 +139,12 @@ main() {
 	if [ -L "$pkg/t2" ] || [ ! -f "$pkg/t2" ] || [ ! -x "$pkg/t2" ]; then
 		stop "t2 in $name.tar.gz isn't a program; nothing in $dir was changed."
 	fi
-	got=$("$pkg/t2" --version 2>/dev/null) || stop "the downloaded t2 doesn't run from $tmp; if TMPDIR doesn't allow running programs, set it to a folder that does. Nothing in $dir was changed."
+	if ! got=$("$pkg/t2" --version 2>/dev/null); then
+		if [ "$os" = linux ] && ! getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+			stop "t2 needs glibc, which this Linux doesn't have: distributions built on musl, such as Alpine, can't run it. Nothing in $dir was changed."
+		fi
+		stop "the downloaded t2 doesn't run from $tmp; if TMPDIR doesn't allow running programs, set it to a folder that does. Nothing in $dir was changed."
+	fi
 	[ "$got" = "T2 (Talk to Text) v$version" ] || stop "the downloaded t2 doesn't report version v$version; nothing in $dir was changed."
 
 	mkdir -p "$dir" 2>/dev/null || stop "couldn't make the folder $dir."

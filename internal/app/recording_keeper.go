@@ -17,14 +17,28 @@ const savedAudioName = "last-recording.wav"
 
 type recordingKeeper struct {
 	mu         sync.Mutex
+	held       *recording
 	unfinished []*recording
 	leaving    bool
 	sealed     bool
 }
 
+func (k *recordingKeeper) holdStarted(rec *recording) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.held = rec
+}
+
+func (k *recordingKeeper) holdSkipped() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.held = nil
+}
+
 func (k *recordingKeeper) track(rec *recording) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.held = nil
 	k.unfinished = append(k.unfinished, rec)
 	if k.leaving {
 		k.saveLocked(k.unfinished...)
@@ -48,6 +62,19 @@ func (k *recordingKeeper) stayAfterAll() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.leaving = false
+}
+
+func (k *recordingKeeper) saveAllOnTheWayOut() (anySaved bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.leaving = true
+	recs := slices.Clone(k.unfinished)
+	if k.held != nil && k.held.duration() >= quickPressThreshold {
+		recs = append(recs, k.held)
+	}
+	anySaved = k.saveLocked(recs...)
+	k.sealed = true
+	return anySaved
 }
 
 func (k *recordingKeeper) allowNoMoreChanges() {

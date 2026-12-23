@@ -442,3 +442,10 @@
     - file: cmd/t2/main.go
       find: "\tif *downloadModel && installed {\n"
       replace: "\tif *downloadModel {\n\t\tinstalled = false\n\t}\n\tif *downloadModel && installed {\n"
+- id: M-95
+  title: a second signal loses the dictation whose microphone is still being stopped
+  killed_by: [SIG-009]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "if k.held != nil && k.held.duration() >= quickPressThreshold {"
+      replace: "if false {"

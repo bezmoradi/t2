@@ -31,6 +31,20 @@ for os in linux darwin windows; do GOOS=$os CGO_ENABLED=0 golangci-lint run ./..
 
 The pull request check does the same. macOS code that needs cgo isn't linted.
 
+## No comments
+
+No file git tracks may hold a comment or a lint suppression, except Markdown and the few lines `CLAUDE.md` lists. Check with:
+
+```sh
+scripts/check-comments.py
+```
+
+It needs Python 3.9 or later and git, prints `file:line` for each violation, and also fails on a file type it can't read. The `No comments` pull request check runs the same command. To run it before each commit too, turn on the repository's Git hook once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Reusing a pull request's verdict
 
 A merge to main doesn't run the Proctor suite again when the pull request's run already passed on the same files. On a push to main, the `Proctor reuse` job (`scripts/reuse-pr-verdict.sh`) reuses that run only when all of these hold:

@@ -43,6 +43,10 @@ The first run asks before it downloads the speech engine and model, about 675 MB
 - [Usage](docs/usage.md): how a dictation works, pasting on each Linux desktop, saved recordings, and the commands.
 - [Development](docs/development.md): building from source and cutting a release.
 
+## Contributing
+
+We accept issues, not pull requests. Report a bug or suggest an idea or an improvement in an issue, and we analyze it and make the change ourselves: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## Author
 
 This project is maintained by [Bez Moradi](https://github.com/bezmoradi).

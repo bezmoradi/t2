@@ -2,7 +2,7 @@ version: 1
 routes:
   - id: latest_release
     match: { method: GET, path: /repos/bezmoradi/t2/releases/latest }
-    respond: { json: { tag_name: v1.4.3, draft: false, prerelease: false } }
+    respond: { json: { tag_name: v1.5.0, draft: false, prerelease: false } }
   - id: engine_archive
     match: { method: GET, path: "/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{archive}" }
     respond: { text: "not the pinned engine archive" }

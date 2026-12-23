@@ -24,7 +24,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: warned
         do: desk.output
@@ -86,7 +86,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: warned
         do: desk.output
@@ -134,7 +134,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2-without-sound-server, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2-without-sound-server, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: warned
         do: desk.output
@@ -190,7 +190,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1", WAYLAND_DISPLAY: wayland-0 } }
         expect: { equal: { $.started: true } }
       - id: stopped
         do: desk.output
@@ -222,21 +222,15 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
       - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Copied ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
-        expect: { equal: { $.active: true } }
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Copied ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start-t2
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2-without-xdotool, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2-without-xdotool, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: warned
         do: desk.output
@@ -262,11 +256,12 @@ scenarios:
         do: desktop.clipboard
         with: {}
         expect: { equal: { $.text: "Copied ${run.id}." } }
-      - id: session
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
-        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000 } }
+      - id: heard-once
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 1 }
+          at_least: { "$.stdout_json.samples[0]": 20000 }
       - id: stop
         do: desk.signal
         on: daemon
@@ -286,7 +281,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: ENV-006
-    name: without parecord, t2 warns at startup, and a hold says recording could not start and opens no session
+    name: without parecord, t2 warns at startup, and a hold says recording could not start and transcribes nothing
     steps:
       - id: clean-start
         do: desk.run
@@ -294,21 +289,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
-      - id: script
-        do: stream.script
-        as: unanswered
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
-        expect: { equal: { $.active: true } }
       - id: start-t2
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2-without-parecord, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2-without-parecord, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: warned
         do: desk.output
@@ -330,11 +315,12 @@ scenarios:
         expect:
           contains: { $.stdout_text: "❌ Could not start recording: audio capture needs parecord: install pulseaudio-utils (Debian, Ubuntu, Fedora) or libpulse (Arch); it works with PipeWire as well as PulseAudio\n" }
           excludes: { $.stdout_text: "Pasted" }
-      - id: opened-nothing
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
+      - id: transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
         consistently: { for: 1s, every: 250ms }
-        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: stop
         do: desk.signal
         on: daemon
@@ -354,7 +340,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: ENV-007
-    name: with the microphone suspended, a hold says the microphone delivered no audio and ends the session it opened
+    name: with the microphone suspended, a hold says the microphone delivered no audio and transcribes nothing
     steps:
       - id: clean-start
         do: desk.run
@@ -362,16 +348,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
-      - id: script
-        do: stream.script
-        as: unanswered
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
-        expect: { equal: { $.active: true } }
       - id: microphone-active
         do: desk.run
         with: { command: sound-sources }
@@ -394,7 +370,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -415,13 +391,11 @@ scenarios:
         expect:
           contains: { $.stdout_text: "❌ The microphone delivered no audio - check the input device in your desktop's sound settings (or pavucontrol)\n" }
           excludes: { $.stdout_text: "Pasted" }
-      - id: session-ended
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
+      - id: transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].matched": [], "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
-          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: stop
         do: desk.signal
         on: daemon
@@ -453,21 +427,15 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
       - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Quiet ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
-        expect: { equal: { $.active: true } }
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Quiet ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start-t2
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2-quiet, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2-quiet, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -492,11 +460,12 @@ scenarios:
         do: desktop.clipboard
         with: {}
         expect: { equal: { $.text: "Quiet ${run.id}." } }
-      - id: session
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
-        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000 } }
+      - id: heard-once
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 1 }
+          at_least: { "$.stdout_json.samples[0]": 20000 }
       - id: stop
         do: desk.signal
         on: daemon
@@ -530,21 +499,11 @@ scenarios:
         as: sound
         with: { command: sound-events }
         expect: { equal: { $.started: true } }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
-      - id: script
-        do: stream.script
-        as: unanswered
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
-        expect: { equal: { $.active: true } }
       - id: start-t2
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -569,15 +528,55 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           matches: { $.stdout_text: "(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*" }
-      - id: session-ended
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
-        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000 } }
+      - id: transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: stop
         do: desk.signal
         on: daemon
         with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "🛑 Shutting down..." }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENV-010
+    name: a pactl that stays unfinished even once killed is reported after 2 s, and t2 starts and stops as usual
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-with-stuck-pactl, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 8s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  cannot reach the sound server, so t2 cannot record (pactl: no answer within 2s)\n🛑 Press Ctrl+C to exit\n" }
+      - id: stop
+        do: desk.signal
+        on: daemon
+        with: { signal: INT }
         expect: { equal: { $.running: true } }
       - id: stopped
         do: desk.output

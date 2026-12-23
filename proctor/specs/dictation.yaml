@@ -1,6 +1,6 @@
 scenarios:
   - id: DIC-001
-    name: one dictation is streamed with the pinned settings and pasted into a GTK3 entry
+    name: one dictation is transcribed once, from the first word, and pasted into a GTK3 entry
     steps:
       - id: clean-start
         do: desk.run
@@ -8,16 +8,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
       - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Dictated ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
-        expect: { equal: { $.active: true } }
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Dictated ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start-app
         do: desk.start
         timeout: 30s
@@ -33,7 +27,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -65,31 +59,12 @@ scenarios:
         do: desktop.clipboard
         with: {}
         expect: { equal: { $.text: "Dictated ${run.id}." } }
-      - id: session
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
+      - id: heard-once
+        do: desk.run
+        with: { command: engine-received }
         expect:
-          equal:
-            $.count: 1
-            $.unmatched: 0
-            $.entries[0].route: stream
-            $.entries[0].path: /v3/ws
-            $.entries[0].upgraded: true
-            $.entries[0].query.speech_model: [universal-streaming-english]
-            $.entries[0].query.sample_rate: ["16000"]
-            $.entries[0].query.encoding: [pcm_s16le]
-            $.entries[0].query.format_turns: ["true"]
-            $.entries[0].query.inactivity_timeout: ["30"]
-            $.entries[0].query.max_turn_silence: ["5000"]
-            $.entries[0].query.min_turn_silence: ["700"]
-            $.entries[0].query.end_of_turn_confidence_threshold: ["0.85"]
-            $.entries[0].text_frames: 1
-            $.entries[0].matched: [0]
-            $.entries[0].closed_by: server
-            $.entries[0].close_code: 1000
-          any: { "$.entries[0].messages": { json: { type: Terminate } } }
-          at_least: { "$.entries[0].min_binary_bytes": 1920, "$.entries[0].binary_bytes": 40000 }
-          at_most: { "$.entries[0].max_binary_bytes": 25600 }
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 1 }
+          at_least: { "$.stdout_json.samples[0]": 20000 }
       - id: no-saved-recording
         do: files.read
         with: { root: home, path: .config/t2/last-recording.wav }
@@ -101,7 +76,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: DIC-002
-    name: a quick press, a shortcut within 400 ms and a silent hold paste nothing, and only the silent hold opens a session, which t2 ends
+    name: a quick press, a shortcut within 400 ms and a silent hold transcribe and paste nothing
     steps:
       - id: clean-start
         do: desk.run
@@ -109,26 +84,16 @@ scenarios:
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
-      - id: mark
-        do: stream.received
-        with: { where: { $.route: stream } }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
       - id: clipboard-before
         do: desktop.clipboard
         with: {}
         expect: { present: [$.text] }
         save: { before: $.text }
-      - id: script
-        do: stream.script
-        as: unanswered
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }] }
-        expect: { equal: { $.active: true } }
       - id: start-t2
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -147,11 +112,12 @@ scenarios:
         on: daemon
         eventually: { within: 5s, every: 100ms }
         expect: { matches: { $.stdout_text: "(?s).*⚡ Quick press \\([0-9]+ms\\) - skipped\n.*" } }
-      - id: tap-opened-nothing
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
+      - id: tap-transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
         consistently: { for: 1s, every: 250ms }
-        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: shortcut
         do: desktop.keys
         timeout: 30s
@@ -164,11 +130,12 @@ scenarios:
         on: daemon
         eventually: { within: 5s, every: 100ms }
         expect: { contains: { $.stdout_text: "⌨️  Shortcut detected - skipped\n" } }
-      - id: shortcut-opened-nothing
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
+      - id: shortcut-transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
         consistently: { for: 1s, every: 250ms }
-        expect: { equal: { $.count: 0, $.unmatched: 0 } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: silent
         do: desktop.keys
         timeout: 30s
@@ -183,13 +150,12 @@ scenarios:
         expect:
           matches: { $.stdout_text: "(?s).*🔇 No speech detected - skipped \\(level [0-9]+, threshold 150\\)\n.*" }
           excludes: { $.stdout_text: "Pasted" }
-      - id: silent-session-ended
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
+      - id: silence-transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
+        consistently: { for: 1s, every: 250ms }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].upgraded": true, "$.entries[0].text_frames": 1, "$.entries[0].matched": [], "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
-          any: { "$.entries[0].messages": { json: { type: Terminate } } }
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
       - id: nothing-copied
         do: desktop.clipboard
         with: {}
@@ -201,7 +167,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: DIC-003
-    name: control characters, DEL, C1 controls, bidi overrides and isolates from the server never reach the pasted text, and non-ASCII text arrives intact
+    name: control characters, DEL, C1 controls, bidi overrides and isolates in a transcript never reach the pasted text, and non-ASCII text arrives intact
     steps:
       - id: clean-start
         do: desk.run
@@ -210,11 +176,9 @@ scenarios:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
       - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Safe\u001b[2J text\u202e ${run.id}\r\nend\u007f \u0085\u009b31mCafé\u2066 – naïve\u2067\u2068\u2069 日本" } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Safe\u001b[2J text\u202e ${run.id}\\r\\nend\u007f \u0085\u009b31mCafé\u2066 – naïve\u2067\u2068\u2069 日本\n" }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start-app
         do: desk.start
         timeout: 30s
@@ -230,7 +194,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -262,69 +226,6 @@ scenarios:
         expect:
           contains: { $.stdout_text: "✅ Pasted to active application\n   Safe[2J text ${run.id}  end 31mCafé – naïve 日本\n" }
           excludes: { $.stdout_text: "\u001b" }
-      - id: session
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].upgraded": true, "$.entries[0].matched": [0], "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
-    cleanup:
-      - id: reset
-        do: desk.run
-        with: { command: reset }
-        expect: { equal: { $.exit_code: 0 } }
-
-  - id: DIC-004
-    name: a server that never confirms the end pastes the text, warns, and keeps the recording private
-    steps:
-      - id: clean-start
-        do: desk.run
-        with: { command: config-state }
-        expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "No such file or directory" }
-      - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Unconfirmed ${run.id}." } }] }] }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: start-t2
-        do: desk.start
-        timeout: 30s
-        as: daemon
-        with: { command: t2, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
-        expect: { equal: { $.started: true } }
-      - id: ready
-        do: desk.output
-        on: daemon
-        eventually: { within: 10s, every: 200ms }
-        expect: { contains: { $.stdout_text: "Daemon Started" } }
-      - id: dictate
-        do: desktop.keys
-        timeout: 30s
-        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
-        expect:
-          equal: { $.keys: 3 }
-          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
-      - id: warned
-        do: desk.output
-        on: daemon
-        eventually: { within: 15s, every: 200ms }
-        expect:
-          contains: { $.stdout_text: "⚠️  Pasted, but the session ended abnormally - text may be incomplete\n   the server did not confirm the end of the session within 4s\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n   Unconfirmed ${run.id}.\n" }
-      - id: recording-private
-        do: files.read
-        with: { root: home, path: .config/t2/last-recording.wav }
-        expect:
-          equal: { $.exists: true, $.mode: "0600" }
-          at_least: { $.size: 40044 }
-      - id: session
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        eventually: { within: 5s, every: 200ms }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].upgraded": true, "$.entries[0].matched": [0], "$.entries[0].closed_by": client, "$.entries[0].close_code": 1000, "$.entries[0].open": false }
     cleanup:
       - id: reset
         do: desk.run
@@ -341,11 +242,9 @@ scenarios:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "No such file or directory" }
       - id: script
-        do: stream.script
-        as: transcript
-        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Stuck ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Stuck ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start-app
         do: desk.start
         timeout: 30s
@@ -361,7 +260,7 @@ scenarios:
         do: desk.start
         timeout: 30s
         as: daemon
-        with: { command: t2-with-stuck-paste, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        with: { command: t2-with-stuck-paste, env: { T2_NO_UPDATE_CHECK: "1" } }
         expect: { equal: { $.started: true } }
       - id: ready
         do: desk.output
@@ -411,10 +310,69 @@ scenarios:
         expect:
           equal: { $.found: true, $.text: "Stuck ${run.id}." }
           any: { $.nodes: { role: text, editable: true, text: "Stuck ${run.id}." } }
-      - id: sessions
-        do: stream.received
-        with: { after: "${mark}", where: { $.route: stream } }
-        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[1].closed_by": server, "$.entries[1].close_code": 1000 } }
+      - id: heard-twice
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 2, $.stdout_json.finished: 2 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: DIC-006
+    name: a speech engine that crashes partway through a long dictation still gets the first part pasted, with a warning, and the recording kept private
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Partial ${run.id}.\n0 crash out of memory ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 45s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 31500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 31500, $.audio_ms: 1000 }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "⚠️  Pasted, but the transcription stopped partway - text is incomplete\n   the speech engine stopped (exit status 134: out of memory ${run.id})\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n   Partial ${run.id}.\n" }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Partial ${run.id}." } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 960044 }
+      - id: two-pieces
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 2, $.stdout_json.finished: 1 }
     cleanup:
       - id: reset
         do: desk.run

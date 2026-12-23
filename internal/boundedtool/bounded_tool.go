@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package clipboard
+package boundedtool
 
 import (
 	"errors"
@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-var errToolTimedOut = errors.New("did not finish in time")
+var ErrTimedOut = errors.New("did not finish in time")
 
-func startReapedInBackground(cmd *exec.Cmd) (<-chan error, error) {
+func StartReapedInBackground(cmd *exec.Cmd) (<-chan error, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -20,15 +20,15 @@ func startReapedInBackground(cmd *exec.Cmd) (<-chan error, error) {
 	return exited, nil
 }
 
-func killWithoutWaitingForExit(cmd *exec.Cmd) error {
+func KillWithoutWaitingForExit(cmd *exec.Cmd) error {
 	if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return errors.Join(errToolTimedOut, err)
+		return errors.Join(ErrTimedOut, err)
 	}
-	return errToolTimedOut
+	return ErrTimedOut
 }
 
-func runForAtMost(cmd *exec.Cmd, limit time.Duration) error {
-	exited, err := startReapedInBackground(cmd)
+func RunForAtMost(cmd *exec.Cmd, limit time.Duration) error {
+	exited, err := StartReapedInBackground(cmd)
 	if err != nil {
 		return err
 	}
@@ -36,6 +36,6 @@ func runForAtMost(cmd *exec.Cmd, limit time.Duration) error {
 	case err := <-exited:
 		return err
 	case <-time.After(limit):
-		return killWithoutWaitingForExit(cmd)
+		return KillWithoutWaitingForExit(cmd)
 	}
 }

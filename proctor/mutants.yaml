@@ -1,22 +1,15 @@
-- id: M-01
-  title: the speech model is no longer pinned to the cheaper English model
-  killed_by: [DIC-001]
-  edits:
-    - file: internal/transcription/session.go
-      find: 'speechModel   = "universal-streaming-english"'
-      replace: 'speechModel   = "universal-streaming-multilingual"'
 - id: M-02
-  title: a quick tap opens a billed session
+  title: a quick tap is transcribed
   killed_by: [DIC-002]
   edits:
     - file: internal/app/daemon.go
       find: "quickPressThreshold = 400 * time.Millisecond"
-      replace: "quickPressThreshold = 100 * time.Millisecond"
+      replace: "quickPressThreshold = 50 * time.Millisecond"
 - id: M-03
-  title: control characters from the server are pasted
+  title: control characters in a transcript are pasted
   killed_by: [DIC-003]
   edits:
-    - file: internal/transcription/session.go
+    - file: internal/transcription/sanitize.go
       find: "case isControlCharacter(r), isBidiOverrideOrIsolate(r):"
       replace: "case false:"
 - id: M-04
@@ -62,71 +55,101 @@
       find: "kb = x11FallbackKeyboard{keyboard: e, x11Err: err}"
       replace: "kb = e"
 - id: M-10
-  title: audio captured before the session begins is dropped, cutting off the first words
-  killed_by: [DIC-001, CAP-001]
-  edits:
-    - file: internal/app/sink.go
-      find: "\tr.session = s\n\tr.mu.Unlock()\n"
-      replace: "\tr.session = s\n\tr.sentBytes = len(r.captured)\n\tr.mu.Unlock()\n"
-- id: M-11
-  title: frames are no longer capped at 800 ms, so a late session gets a first frame the API refuses
+  title: audio captured before the speech model is loaded is dropped, cutting off the first words
   killed_by: [CAP-001]
   edits:
+    - file: internal/transcription/engine.go
+      find: "func (e *Engine) Load() error {"
+      replace: "func (e *Engine) Loading() bool {\n\tif !e.mu.TryLock() {\n\t\treturn true\n\t}\n\te.mu.Unlock()\n\treturn false\n}\n\nfunc (e *Engine) Load() error {"
     - file: internal/app/sink.go
-      find: "maxFrameMs    = 800"
-      replace: "maxFrameMs    = 5000"
-- id: M-12
-  title: a shortcut after the session opened leaves that billed session open
-  killed_by: [CAP-002, CAP-003]
-  edits:
-    - file: internal/app/daemon.go
-      find: "\tcase rel.CancelledByOtherKey:\n\t\td.discardInBackground(h, dialStarted)\n"
-      replace: "\tcase rel.CancelledByOtherKey:\n"
+      find: "\tif r == nil {\n\t\treturn\n\t}\n"
+      replace: "\tif r == nil {\n\t\treturn\n\t}\n\tif e, ok := a.engine.(*transcription.Engine); ok && e.Loading() {\n\t\treturn\n\t}\n"
 - id: M-13
   title: a hold cancelled 3 s or more in is no longer saved
   killed_by: [CAP-003]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.saveAudio(h.rec)\n"
+      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.recordings.failed(rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
 - id: M-14
-  title: a session that ends with no transcript doesn't save the recording
-  killed_by: [SES-004]
+  title: a recording with no transcript doesn't save the recording
+  killed_by: [ENG-002]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.saveAudio(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
-      replace: "\t\treturn\n\t}\n\n\tkeysStillHeld"
+      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
+      replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
+- id: M-20
+  title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
+  killed_by: [HOT-001]
+  edits:
+    - file: internal/hotkeys/simple.go
+      find: "\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
+      replace: "\t\tcase isPressed && !wasPressed && otherKeyDown():\n\t\t\tcontinue\n\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
+- id: M-21
+  title: Alt or Super held with Ctrl+Shift no longer rejects the hold on X11
+  killed_by: [HOT-002, HOT-003]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: " && !x11AnyDown(keys, k.altOrSuperKeycodes)"
+- id: M-22
+  title: only Alt rejects the hold, so Super with Ctrl+Shift records
+  killed_by: [HOT-003]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "for row := modifierRowMod1; row <= modifierRowMod5; row++ {"
+      replace: "for row := modifierRowMod1; row <= modifierRowMod1; row++ {"
+- id: M-23
+  title: only the first Control and Shift keycodes count, so Right Ctrl with Right Shift does nothing
+  killed_by: [HOT-004]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
+      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
+- id: M-24
+  title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
+  killed_by: [HOT-005]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tif previousDone != nil {\n\t\t\t<-previousDone\n\t\t}\n"
+      replace: "\t\t_ = previousDone\n"
+- id: M-25
+  title: a result is pasted while Ctrl+Shift is held again, instead of once the keys are up
+  killed_by: [HOT-006]
+  edits:
+    - file: internal/app/daemon.go
+      find: "keysStillHeld := capped || !d.waitKeysUp()"
+      replace: "keysStillHeld := capped"
 - id: M-30
-  title: error and close text from the server is printed unsanitised
-  killed_by: [SES-001]
+  title: error text from the speech engine is printed unsanitised
+  killed_by: [ENG-001]
   edits:
     - file: internal/app/daemon.go
       find: "return transcription.Sanitize(err.Error())"
       replace: "return err.Error()"
 - id: M-31
   title: a silent hold overwrites the saved failure recording
-  killed_by: [SES-001]
+  killed_by: [ENG-001]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.discardInBackground(h, dialStarted)\n\t\tfmt.Printf(\"🔇 No speech detected"
-      replace: "\t\td.discardInBackground(h, dialStarted)\n\t\td.saveAudio(h.rec)\n\t\tfmt.Printf(\"🔇 No speech detected"
+      find: "\t\tfmt.Printf(\"🔇 No speech detected"
+      replace: "\t\td.recordings.failed(rec)\n\t\tfmt.Printf(\"🔇 No speech detected"
 - id: M-32
   title: a quick press overwrites the saved failure recording
-  killed_by: [SES-001]
+  killed_by: [ENG-001]
   edits:
     - file: internal/app/daemon.go
       find: "\t\tfmt.Printf(\"⚡ Quick press (%v) - skipped\\n\", rel.HeldFor.Round(time.Millisecond))\n\t\treturn\n"
-      replace: "\t\tfmt.Printf(\"⚡ Quick press (%v) - skipped\\n\", rel.HeldFor.Round(time.Millisecond))\n\t\td.saveAudio(h.rec)\n\t\treturn\n"
+      replace: "\t\tfmt.Printf(\"⚡ Quick press (%v) - skipped\\n\", rel.HeldFor.Round(time.Millisecond))\n\t\td.recordings.failed(rec)\n\t\treturn\n"
 - id: M-33
   title: a clean success no longer deletes the saved failure recording
-  killed_by: [SES-001]
+  killed_by: [ENG-001]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Println(\"✅ Pasted to active application\")\n\t\td.removeSavedAudio()\n"
-      replace: "\t\tfmt.Println(\"✅ Pasted to active application\")\n"
+      find: "\t\tfmt.Println(\"✅ Pasted to active application\")\n\t\td.recordings.delivered(rec)\n"
+      replace: "\t\tfmt.Println(\"✅ Pasted to active application\")\n\t\td.recordings.shownToUser(rec)\n"
 - id: M-34
   title: the recording is written in place, so an existing file keeps a mode others can read
-  killed_by: [SES-001]
+  killed_by: [ENG-001]
   edits:
     - file: internal/audio/wav.go
       find: "\treturn replaceWithPrivateFile(path, header, pcm)\n"
@@ -135,36 +158,50 @@
   title: DEL and C1 controls, including the one-byte CSI, reach the terminal and the paste
   killed_by: [DIC-003]
   edits:
-    - file: internal/transcription/session.go
+    - file: internal/transcription/sanitize.go
       find: "r == 0x7f || (r >= 0x80 && r <= 0x9f)"
       replace: "false"
 - id: M-36
-  title: bidi isolates from the server reach the terminal and the paste
+  title: bidi isolates in a transcript reach the terminal and the paste
   killed_by: [DIC-003]
   edits:
-    - file: internal/transcription/session.go
+    - file: internal/transcription/sanitize.go
       find: " || (r >= 0x2066 && r <= 0x2069)"
-- id: M-37
-  title: turns are joined in map order, not spoken order
-  killed_by: [SES-002]
-  edits:
-    - file: internal/transcription/session.go
-      find: "\tsort.Ints(turns)\n"
-      replace: "\tsort.Ints(nil)\n"
-- id: M-38
-  title: a later draft replaces a formatted turn, as when drafts and turns shared one map
-  killed_by: [SES-002]
-  edits:
-    - file: internal/transcription/session.go
-      find: "\t\t\ts.latestDraftByTurn[msg.TurnOrder] = text\n"
-      replace: "\t\t\ts.formattedByTurn[msg.TurnOrder] = text\n"
-- id: M-39
-  title: an unformatted last turn is pasted without the draft warning
-  killed_by: [SES-003]
+- id: M-40
+  title: Ctrl+C (SIGINT) no longer stops the daemon
+  killed_by: [SIG-001]
   edits:
     - file: internal/app/daemon.go
-      find: "\tcase !transcript.LastTurnFormatted:\n"
-      replace: "\tcase false:\n"
+      find: "signal.Notify(signals, os.Interrupt, syscall.SIGTERM)"
+      replace: "signal.Notify(signals, syscall.SIGTERM)"
+- id: M-41
+  title: parecord outlives a killed t2, so the microphone stays open
+  killed_by: [SIG-005]
+  edits:
+    - file: internal/audio/pulse_linux.go
+      find: "return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}"
+      replace: "return &syscall.SysProcAttr{}"
+- id: M-42
+  title: shutdown no longer waits for a dictation still being transcribed
+  killed_by: [SIG-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !d.waitIdle(shutdownWait) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
+      replace: "\tif !d.waitIdle(0) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
+- id: M-43
+  title: a second signal no longer makes t2 exit without waiting
+  killed_by: [SIG-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tcase <-signals:\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
+      replace: "\tcase <-make(chan os.Signal):\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
+- id: M-44
+  title: a hold in progress at shutdown is neither saved nor ended
+  killed_by: [SIG-002, SIG-004]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !stillListening {\n\t\td.saveHoldInterruptedByShutdown()\n\t}\n"
+      replace: "\tif !stillListening {\n\t\t_ = d\n\t}\n"
 - id: M-60
   title: the update check announces the tag of an error response
   killed_by: [UPD-004]
@@ -272,13 +309,6 @@
     - file: internal/audio/beep_linux.go
       find: "func PlayBeep(beepType string) {\n"
       replace: "func PlayBeep(beepType string) {\n\tif true {\n\t\treturn\n\t}\n"
-- id: M-75
-  title: the restarted t2 runs with --reset-key again
-  killed_by: [WDG-001]
-  edits:
-    - file: internal/app/daemon.go
-      find: "if i > 0 && strings.HasPrefix(arg, \"-\") && name == \"reset-key\" {"
-      replace: "if false && i > 0 && strings.HasPrefix(arg, \"-\") && name == \"reset-key\" {"
 - id: M-76
   title: the instance lock is inherited across the restart, so the restarted t2 refuses itself
   killed_by: [WDG-001]
@@ -307,142 +337,108 @@
     - file: internal/app/daemon.go
       find: "\t\t\tif !audio.Wedged() {"
       replace: "\t\t\tif false {"
-- id: M-40
-  title: Ctrl+C (SIGINT) no longer stops the daemon
-  killed_by: [SIG-001]
+- id: M-80
+  title: after killing a helper program, t2 waits for it to exit, so one that never does blocks every later dictation, or the startup
+  killed_by: [DIC-005, ENV-010]
+  edits:
+    - file: internal/boundedtool/bounded_tool.go
+      find: "\t\treturn KillWithoutWaitingForExit(cmd)\n"
+      replace: "\t\tkillErr := KillWithoutWaitingForExit(cmd)\n\t\t<-exited\n\t\treturn killErr\n"
+- id: M-81
+  title: a long dictation is sent to the engine in one piece, once the keys are up
+  killed_by: [CAP-004]
+  edits:
+    - file: internal/app/sink.go
+      find: "return r.captureEnded || len(r.captured)-r.transcribedBytes > transcription.LongestSegmentBytes"
+      replace: "return r.captureEnded"
+- id: M-82
+  title: an engine that has exited is never started again
+  killed_by: [ENG-001, ENG-004]
+  edits:
+    - file: internal/transcription/engine.go
+      find: "if e.helper != nil && !e.helper.hasExited() {"
+      replace: "if e.helper != nil {"
+- id: M-83
+  title: the text of a long dictation whose transcription stopped partway is pasted without a warning
+  killed_by: [DIC-006]
   edits:
     - file: internal/app/daemon.go
-      find: "signal.Notify(signals, os.Interrupt, syscall.SIGTERM)"
-      replace: "signal.Notify(signals, syscall.SIGTERM)"
-- id: M-41
-  title: parecord outlives a killed t2, so the microphone stays open
-  killed_by: [SIG-005]
+      find: "\tcase transcribeErr != nil:\n"
+      replace: "\tcase false:\n"
+- id: M-84
+  title: a downloaded file is kept whatever its SHA-256
+  killed_by: [SPF-003]
+  edits:
+    - file: internal/speechfiles/fetch.go
+      find: "if received != file.bytes || hex.EncodeToString(hash.Sum(nil)) != file.sha256 {"
+      replace: "if received == 0 || hex.EncodeToString(hash.Sum(nil)) == \"\" {"
+- id: M-85
+  title: the download starts without asking
+  killed_by: [SPF-001, SPF-002]
+  edits:
+    - file: cmd/t2/main.go
+      find: "\t\t\taskToDownload()\n"
+      replace: "\t\t\t_ = askToDownload\n"
+- id: M-86
+  title: an engine that refuses the model is reported as loaded
+  killed_by: [ENG-003]
+  edits:
+    - file: internal/transcription/helper_unix.go
+      find: "if r.handle == 0 {"
+      replace: "if false {"
+- id: M-87
+  title: pactl gets no time limit, so one that never finishes keeps t2 from starting
+  killed_by: [ENV-010]
   edits:
     - file: internal/audio/pulse_linux.go
-      find: "return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}"
-      replace: "return &syscall.SysProcAttr{}"
-- id: M-42
-  title: shutdown no longer waits for a dictation still being transcribed
-  killed_by: [SIG-003]
+      find: "err := boundedtool.RunForAtMost(cmd, pactlTimeout)"
+      replace: "err := boundedtool.RunForAtMost(cmd, time.Hour)"
+- id: M-88
+  title: when t2 quits, only the first unfinished dictation is saved
+  killed_by: [SIG-006, SIG-007]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\tk.leaving = true\n\treturn k.saveLocked(k.unfinished...)"
+      replace: "\tk.leaving = true\n\treturn k.saveLocked(k.unfinished[:min(1, len(k.unfinished))]...)"
+- id: M-89
+  title: a dictation pasted while t2 quits deletes the saved hold that was interrupted
+  killed_by: [SIG-008]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\tcase k.leaving && len(k.unfinished) > 0:\n\t\tk.saveLocked(k.unfinished...)\n"
+      replace: "\tcase k.leaving && len(k.unfinished) > 0:\n\t\tk.deleteLocked()\n"
+- id: M-90
+  title: a restart because of the microphone loses the dictation still being transcribed
+  killed_by: [WDG-004]
   edits:
     - file: internal/app/daemon.go
-      find: "\tif !d.waitIdle(shutdownWait) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
-      replace: "\tif !d.waitIdle(0) {\n\t\tfmt.Println(\"⚠️  Gave up waiting for a recording that was still being finished\")"
-- id: M-43
-  title: a second signal no longer makes t2 exit without waiting
-  killed_by: [SIG-004]
+      find: "if d.recordings.saveAllBeforeLeaving() {\n\t\tfmt.Println(\"💾"
+      replace: "if d.recordings.anyUnfinished() {\n\t\tfmt.Println(\"💾"
+- id: M-91
+  title: the update notice no longer says that its command won't update the running copy
+  killed_by: [UPD-007]
   edits:
-    - file: internal/app/daemon.go
-      find: "\tcase <-signals:\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
-      replace: "\tcase <-make(chan os.Signal):\n\t\tfmt.Println(\"🛑 Exiting without waiting\")"
-- id: M-44
-  title: a hold in progress at shutdown is neither saved nor ended
-  killed_by: [SIG-002, SIG-004]
+    - file: internal/version/checker.go
+      find: "\t\treturn fmt.Sprintf(\"  curl -fsSL %s | sh\\n\", installScriptURL) +\n\t\t\t\"This command"
+      replace: "\t\tif true {\n\t\t\treturn fmt.Sprintf(\"  curl -fsSL %s | sh\\n\", installScriptURL)\n\t\t}\n\t\treturn fmt.Sprintf(\"  curl -fsSL %s | sh\\n\", installScriptURL) +\n\t\t\t\"This command"
+- id: M-92
+  title: a quote in the folder's name ends the quoting of the printed command
+  killed_by: [UPD-008]
   edits:
-    - file: internal/app/daemon.go
-      find: "\tif !stillListening {\n\t\td.saveHoldInterruptedByShutdown()\n\t}\n"
-      replace: "\tif !stillListening {\n\t\t_ = d\n\t}\n"
-- id: M-45
-  title: the saved key wins over ASSEMBLYAI_API_KEY
-  killed_by: [CFG-001]
+    - file: internal/version/checker.go
+      find: "strings.ReplaceAll(dir, \"'\", `'\\''`)"
+      replace: "strings.ReplaceAll(dir, \"'\", \"'\")"
+- id: M-93
+  title: the engine's process ignores the end of its input, so it outlives a killed t2
+  killed_by: [SIG-005]
   edits:
-    - file: internal/config/config.go
-      find: "\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n\n\tconfig, err := LoadConfig()\n\tif err == nil && config.AssemblyAIKey != \"\" {\n\t\treturn config.AssemblyAIKey, nil\n\t}\n"
-      replace: "\tconfig, err := LoadConfig()\n\tif err == nil && config.AssemblyAIKey != \"\" {\n\t\treturn config.AssemblyAIKey, nil\n\t}\n\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
-- id: M-46
-  title: the saved key is never read back, so every start prompts again
-  killed_by: [CFG-001]
-  edits:
-    - file: internal/config/config.go
-      find: "if err == nil && config.AssemblyAIKey != \"\" {"
-      replace: "if false && err == nil && config.AssemblyAIKey != \"\" {"
-- id: M-47
-  title: --show-config prints the saved key in full
-  killed_by: [CFG-002]
+    - file: internal/transcription/helper_unix.go
+      find: "\t\tif t2HasExited {\n\t\t\treturn nil\n\t\t}\n"
+      replace: "\t\tfor t2HasExited {\n\t\t\t_ = syscall.Pause()\n\t\t}\n"
+- id: M-94
+  title: --download-model downloads again although the files are in place
+  killed_by: [SPF-005]
   edits:
     - file: cmd/t2/main.go
-      find: "return key[:4] + \"…\" + key[len(key)-4:]"
-      replace: "return key"
-- id: M-48
-  title: --show-config no longer says the environment's key is used instead
-  killed_by: [CFG-002]
-  edits:
-    - file: cmd/t2/main.go
-      find: "\tfmt.Printf(\"🔑 AssemblyAI key: %s\\n\", maskKey(cfg.AssemblyAIKey))\n\tif os.Getenv(\"ASSEMBLYAI_API_KEY\") != \"\" {"
-      replace: "\tfmt.Printf(\"🔑 AssemblyAI key: %s\\n\", maskKey(cfg.AssemblyAIKey))\n\tif false {"
-- id: M-49
-  title: --reset-key says the key was removed but leaves it saved
-  killed_by: [CFG-003]
-  edits:
-    - file: cmd/t2/main.go
-      find: "if err := os.Remove(configPath); err != nil && !os.IsNotExist(err) {"
-      replace: "if err := os.Remove(configPath + \".gone\"); err != nil && !os.IsNotExist(err) {"
-- id: M-50
-  title: an empty key typed at the prompt is accepted
-  killed_by: [CFG-004]
-  edits:
-    - file: internal/config/config.go
-      find: "\tif apiKey == \"\" {\n\t\treturn \"\", fmt.Errorf(\"API key cannot be empty\")"
-      replace: "\tif false {\n\t\treturn \"\", fmt.Errorf(\"API key cannot be empty\")"
-- id: M-51
-  title: an implausible key confirmed with y is refused
-  killed_by: [CFG-004]
-  edits:
-    - file: internal/config/config.go
-      find: "confirmed := err == nil && (response == \"y\" || response == \"yes\")"
-      replace: "confirmed := err == nil && response == \"yes\""
-- id: M-52
-  title: the key is read from a .env file in the working folder
-  killed_by: [CFG-005]
-  edits:
-    - file: internal/config/config.go
-      find: "\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
-      replace: "\tif dotenv, err := os.ReadFile(\".env\"); err == nil {\n\t\tfor _, line := range strings.Split(string(dotenv), \"\\n\") {\n\t\t\tif value, found := strings.CutPrefix(line, \"ASSEMBLYAI_API_KEY=\"); found {\n\t\t\t\tos.Setenv(\"ASSEMBLYAI_API_KEY\", value)\n\t\t\t}\n\t\t}\n\t}\n\tif apiKey := os.Getenv(\"ASSEMBLYAI_API_KEY\"); apiKey != \"\" {\n\t\treturn apiKey, nil\n\t}\n"
-- id: M-20
-  title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
-  killed_by: [HOT-001]
-  edits:
-    - file: internal/hotkeys/simple.go
-      find: "\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
-      replace: "\t\tcase isPressed && !wasPressed && otherKeyDown():\n\t\t\tcontinue\n\t\tcase isPressed && !wasPressed:\n\t\t\twasPressed = true\n"
-- id: M-21
-  title: Alt or Super held with Ctrl+Shift no longer rejects the hold on X11
-  killed_by: [HOT-002, HOT-003]
-  edits:
-    - file: internal/hotkeys/x11_linux.go
-      find: " && !x11AnyDown(keys, k.altOrSuperKeycodes)"
-- id: M-22
-  title: only Alt rejects the hold, so Super with Ctrl+Shift records
-  killed_by: [HOT-003]
-  edits:
-    - file: internal/hotkeys/x11_linux.go
-      find: "for row := modifierRowMod1; row <= modifierRowMod5; row++ {"
-      replace: "for row := modifierRowMod1; row <= modifierRowMod1; row++ {"
-- id: M-23
-  title: only the first Control and Shift keycodes count, so Right Ctrl with Right Shift does nothing
-  killed_by: [HOT-004]
-  edits:
-    - file: internal/hotkeys/x11_linux.go
-      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
-      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
-- id: M-24
-  title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
-  killed_by: [HOT-005]
-  edits:
-    - file: internal/app/daemon.go
-      find: "\t\tif previousDone != nil {\n\t\t\t<-previousDone\n\t\t}\n"
-      replace: "\t\t_ = previousDone\n"
-- id: M-25
-  title: a result is pasted while Ctrl+Shift is held again, instead of once the keys are up
-  killed_by: [HOT-006]
-  edits:
-    - file: internal/app/daemon.go
-      find: "keysStillHeld := capped || !d.waitKeysUp()"
-      replace: "keysStillHeld := capped"
-- id: M-80
-  title: after killing a paste helper, t2 waits for it to exit, so one that never does blocks every later dictation
-  killed_by: [DIC-005]
-  edits:
-    - file: internal/clipboard/bounded_tool.go
-      find: "\t\treturn killWithoutWaitingForExit(cmd)\n"
-      replace: "\t\tkillErr := killWithoutWaitingForExit(cmd)\n\t\t<-exited\n\t\treturn killErr\n"
+      find: "\tif *downloadModel && installed {\n"
+      replace: "\tif *downloadModel {\n\t\tinstalled = false\n\t}\n\tif *downloadModel && installed {\n"

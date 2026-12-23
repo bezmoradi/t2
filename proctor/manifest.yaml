@@ -2,13 +2,12 @@ specifications:
   - { id: startup, path: specs/startup.yaml }
   - { id: lock, path: specs/lock.yaml }
   - { id: dictation, path: specs/dictation.yaml }
-  - { id: refusals, path: specs/refusals.yaml }
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }
   - { id: capture, path: specs/capture.yaml }
-  - { id: sessions, path: specs/sessions.yaml }
+  - { id: engine, path: specs/engine.yaml }
   - { id: environment, path: specs/environment.yaml }
   - { id: watchdog, path: specs/watchdog.yaml }
   - { id: signals, path: specs/signals.yaml }
-  - { id: config, path: specs/config.yaml }
+  - { id: speech-files, path: specs/speech-files.yaml }
   - { id: hotkeys, path: specs/hotkeys.yaml }

@@ -25,7 +25,6 @@ microphone_streams_at_full_rate() {
 }
 wait_for microphone_streams_at_full_rate
 socat TCP-LISTEN:443,bind=127.0.0.2,fork,reuseaddr "TCP:host.docker.internal:${DESK_GITHUB_PORT}" &
-socat TCP-LISTEN:443,bind=127.0.0.3,fork,reuseaddr "TCP:host.docker.internal:${DESK_STREAMING_PORT}" &
 wait_for xdotool getmouselocation
 wait_for dbus-send --session --dest=org.freedesktop.DBus --type=method_call --print-reply / org.freedesktop.DBus.ListNames
 dbus-send --session --dest=org.a11y.Bus --type=method_call --print-reply /org/a11y/bus org.a11y.Bus.GetAddress >/dev/null 2>&1 || true

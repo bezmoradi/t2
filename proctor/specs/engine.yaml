@@ -1,0 +1,332 @@
+scenarios:
+  - id: ENG-001
+    name: a speech engine that crashes is reported sanitised, its recording saved over an older file as 0600, skipped holds leave it untouched, and the next clean dictation deletes it, with a new engine
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 crash bad\u001b]0;owned\u0007 \u009b31mengine ${run.id}\n0 say Kept ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: no-recording-yet
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: plant
+        do: desk.run
+        with: { command: plant-recording }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: desk.run
+        with: { command: recording-state }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "644 0\n" } }
+      - id: dropped
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 2000 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 2000, $.audio_ms: 1000 }
+      - id: failed
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ The recording could not be transcribed\n   the speech engine stopped (exit status 134: bad]0;owned 31mengine ${run.id})\n" }
+          excludes: { $.stdout_text: "\u001b" }
+      - id: failed-clean
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+          excludes: { $.stdout_text: "\u009b" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 56044 }
+        save: { failed_sha: $.sha256 }
+      - id: tap
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 150 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 150, $.audio_ms: 100 }
+      - id: tap-skipped
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect: { matches: { $.stdout_text: "(?s).*⚡ Quick press \\([0-9]+ms\\) - skipped\n.*" } }
+      - id: shortcut
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ wait_ms: 300 }, { down: ctrl+shift }, { wait_ms: 50 }, { down: a }, { wait_ms: 150 }, { up: a }, { wait_ms: 300 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 8 }
+          at_least: { $.duration_ms: 800, $.audio_ms: 300 }
+      - id: shortcut-skipped
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect: { contains: { $.stdout_text: "⌨️  Shortcut detected - skipped\n" } }
+      - id: silent
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ wait_ms: 300 }, { down: ctrl+shift }, { wait_ms: 1000 }, { up: ctrl+shift }] }
+        expect:
+          equal: { $.keys: 4 }
+          at_least: { $.duration_ms: 1300 }
+      - id: silent-skipped
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect: { matches: { $.stdout_text: "(?s).*🔇 No speech detected - skipped \\(level [0-9]+, threshold 150\\)\n.*" } }
+      - id: untouched
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        consistently: { for: 500ms, every: 250ms }
+        expect: { equal: { $.exists: true, $.mode: "0600", $.sha256: "${failed_sha}" } }
+      - id: clean
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ wait_ms: 300 }, { down: ctrl+shift }, { wait_ms: 800 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 4 }
+          at_least: { $.duration_ms: 1100, $.audio_ms: 500 }
+      - id: pasted
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Kept ${run.id}.\n" } }
+      - id: deleted
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect: { equal: { $.exists: false } }
+      - id: heard-twice
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 2, $.stdout_json.finished: 1 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENG-002
+    name: a recording in which the engine hears no words pastes nothing, says so and saves the recording privately
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: clipboard-before
+        do: desktop.clipboard
+        with: {}
+        expect: { present: [$.text] }
+        save: { before: $.text }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 silence ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 800 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 800, $.audio_ms: 500 }
+      - id: reported
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ No words were recognized\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 20044 }
+      - id: nothing-copied
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "${before}" } }
+      - id: heard-once
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 1 }
+          contains: { $.stdout_json.script: "${run.id}" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENG-003
+    name: an engine that refuses the speech model is reported at startup, and a dictation says so and is saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "load refuse\n0 say never ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: reported
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ the speech engine did not start: the engine refused the speech model\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: failed
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ The recording could not be transcribed\n   the speech engine did not start: the engine refused the speech model\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 40044 }
+      - id: transcribed-nothing
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 0, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ENG-004
+    name: an engine killed while idle is started again for the next dictation
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Revived ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: engine-up
+        do: desk.run
+        with: { command: engine-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: loaded
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "[v] speech model loaded in " }
+      - id: kill-engine
+        do: desk.run
+        with: { command: kill-engine }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: engine-gone
+        do: desk.run
+        with: { command: engine-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: pasted
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "✅ Pasted to active application\n   Revived ${run.id}.\n" }
+          excludes: { $.stdout_text: "❌" }
+      - id: heard-once
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 1 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

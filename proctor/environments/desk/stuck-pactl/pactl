@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+import sys
+
+sys.path.insert(0, "/desk")
+
+from withhold import first_call_never_exits
+
+first_call_never_exits("pactl")

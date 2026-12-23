@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -68,12 +69,7 @@ type keyBitmap [keyBitmapBytes]byte
 func (b *keyBitmap) contains(code int) bool { return b[code/8]&(1<<(code%8)) != 0 }
 
 func (b *keyBitmap) anyOf(codes ...int) bool {
-	for _, c := range codes {
-		if b.contains(c) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(codes, b.contains)
 }
 
 func isModifierOrLock(code int) bool {

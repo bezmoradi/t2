@@ -25,7 +25,7 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.3). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.5.0). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
       - id: announced-once
         do: desk.output
         on: daemon
@@ -37,7 +37,7 @@ scenarios:
         do: github.received
         with: { after: "${mark}", where: { $.route: latest_release } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.4.3], "$.entries[0].headers.accept": [application/vnd.github+json] }
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].method": GET, "$.entries[0].fault": true, "$.entries[0].headers.user-agent": [t2/v1.5.0], "$.entries[0].headers.accept": [application/vnd.github+json] }
     cleanup:
       - id: reset
         do: desk.run
@@ -138,7 +138,7 @@ scenarios:
             - { json: { tag_name: v9.9.9-rc.1, draft: false, prerelease: false } }
             - { json: { tag_name: v9.9, draft: false, prerelease: false } }
             - { json: { tag_name: "v9.9.9\u001b[31m", draft: false, prerelease: false } }
-            - { json: { tag_name: v1.4.3, draft: false, prerelease: false } }
+            - { json: { tag_name: v1.5.0, draft: false, prerelease: false } }
             - { json: { tag_name: v1.0.0, draft: false, prerelease: false } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -500,7 +500,7 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.3). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | sh\nThis command installs into the default folder, so it doesn't update the t2 you are running, whose folder it can't show here. To update this one, set T2_INSTALL_DIR to the folder that holds it.\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.5.0). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | sh\nThis command installs into the default folder, so it doesn't update the t2 you are running, whose folder it can't show here. To update this one, set T2_INSTALL_DIR to the folder that holds it.\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
           excludes: { $.stdout_text: "\u202e" }
       - id: one-request
         do: github.received
@@ -538,7 +538,7 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.4.3). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/tmp/desk/it'\\''s été' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
+          contains: { $.stdout_text: "\nT2 v9.9.9 is available (you have v1.5.0). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/tmp/desk/it'\\''s été' sh\nSet T2_NO_UPDATE_CHECK=1 to stop this check.\n" }
           excludes: { $.stdout_text: "default folder" }
       - id: one-request
         do: github.received

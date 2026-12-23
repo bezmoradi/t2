@@ -103,6 +103,15 @@ drivers:
           step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true
+        t2-with-stuck-paste:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/stuck:/usr/bin" }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
         t2-without-parecord:
           program: /opt/t2/t2
           args: [-v]

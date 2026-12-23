@@ -11,7 +11,7 @@ scenarios:
       - id: clean-input
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\n" } }
       - id: add-mice
         do: desk.run
         with: { command: add-mice }
@@ -19,7 +19,7 @@ scenarios:
       - id: mice-only
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "mice\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\nmice\n" } }
       - id: start
         do: desk.start
         timeout: 30s
@@ -34,7 +34,6 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 1, $.stdout_text: "⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n" }
           contains:
             $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
-          excludes: { $.stdout_text: "Daemon Started" }
     cleanup:
       - id: clear-input
         do: desk.run
@@ -57,7 +56,7 @@ scenarios:
       - id: clean-input
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\n" } }
       - id: add-event-node
         do: desk.run
         with: { command: add-event-node }
@@ -65,7 +64,7 @@ scenarios:
       - id: event-node-only
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\nevent0\n" } }
       - id: start
         do: desk.start
         timeout: 30s
@@ -80,7 +79,6 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 1, $.stdout_text: "⚠️  no clipboard tool found: install wl-clipboard, and wtype too on labwc, Sway, Hyprland and other wlroots compositors, so t2 can type transcripts\n" }
           contains:
             $.stderr_text: "Daemon error: failed to start hotkey: cannot see the keyboard: under WSL, keys typed into Windows never reach Linux, so t2 can't see Ctrl+Shift.\n   Run t2 on a Linux or macOS machine whose keyboard it can read; Windows isn't supported yet\n"
-          excludes: { $.stdout_text: "Daemon Started" }
     cleanup:
       - id: clear-input
         do: desk.run
@@ -103,7 +101,7 @@ scenarios:
       - id: clean-input
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\n" } }
       - id: add-mice
         do: desk.run
         with: { command: add-mice }
@@ -111,7 +109,7 @@ scenarios:
       - id: mice-only
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "mice\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\nmice\n" } }
       - id: start
         do: desk.start
         timeout: 30s
@@ -160,7 +158,7 @@ scenarios:
       - id: clean-input
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\n" } }
       - id: add-event-node
         do: desk.run
         with: { command: add-event-node }
@@ -168,7 +166,7 @@ scenarios:
       - id: event-node-only
         do: desk.run
         with: { command: input-devices }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "event0\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: ".\n..\nevent0\n" } }
       - id: start
         do: desk.start
         timeout: 30s

@@ -1,7 +1,7 @@
 project: proctor-adopt-t2
 manifest: manifest.yaml
 requires:
-  proctor: "0.13"
+  proctor: "0.25"
 time_limits: { max_call: 60s }
 protected_owners: ["@bezmoradi"]
 environment:
@@ -52,7 +52,7 @@ drivers:
           destructive: true
         input-devices:
           program: /bin/ls
-          args: [-A, /dev/input]
+          args: [-a, /dev/input]
           kind: observe
           targets: [input]
         add-mice:
@@ -100,6 +100,15 @@ drivers:
           kind: act
           targets: [daemon]
           fixed_env: { PATH: /opt/path-without-xdotool }
+          step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-with-stuck-paste:
+          program: /opt/t2/t2
+          args: [-v]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/stuck:/usr/bin" }
           step_env: [ASSEMBLYAI_API_KEY, T2_NO_UPDATE_CHECK]
           grace: 5s
           start: true

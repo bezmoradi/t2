@@ -1,7 +1,6 @@
 package clipboard
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,8 +18,6 @@ const (
 	clipboardSettleDelay = 100 * time.Millisecond
 	forceUTF8Locale      = "LC_ALL=C.UTF-8"
 )
-
-var errToolTimedOut = errors.New("did not finish in time")
 
 func waylandSession() bool { return os.Getenv("WAYLAND_DISPLAY") != "" }
 
@@ -79,19 +76,16 @@ func Limitation() string {
 }
 
 func runWithoutCapturingOutput(t tool, input string, timeout time.Duration, extraEnv ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, t.args[0], t.args[1:]...)
+	cmd := exec.Command(t.args[0], t.args[1:]...)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
 	if len(extraEnv) > 0 {
 		cmd.Env = append(os.Environ(), extraEnv...)
 	}
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		return fmt.Errorf("%s %w (%v)", t.args[0], errToolTimedOut, timeout)
+	err := runForAtMost(cmd, timeout)
+	if errors.Is(err, errToolTimedOut) {
+		return fmt.Errorf("%s %w (%v)", t.args[0], err, timeout)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %v", t.args[0], err)

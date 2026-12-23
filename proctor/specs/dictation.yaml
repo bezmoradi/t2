@@ -330,3 +330,93 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: DIC-005
+    name: a paste helper that stays unfinished even once killed is reported with its transcript, and the next dictation is still pasted
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: stream.script
+        as: transcript
+        with: { route: stream, on_open: [{ json: { type: Begin, id: "sim-${run.id}" } }], on_message: [{ match: { json: { type: Terminate } }, reply: [{ json: { type: Turn, turn_order: 0, turn_is_formatted: true, end_of_turn: true, transcript: "Stuck ${run.id}." } }, { json: { type: Termination, audio_duration_seconds: 1.5, session_duration_seconds: 2 } }], close: { code: 1000 } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-app
+        do: desk.start
+        timeout: 30s
+        as: app
+        with: { command: entry }
+        expect: { equal: { $.started: true } }
+      - id: app-shown
+        do: desktop.window
+        with: { window: entry }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.found: true, $.count: 1 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-with-stuck-paste, env: { ASSEMBLYAI_API_KEY: proctor-dummy-key-not-billed-000000, T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { window: entry, keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3, $.window: entry }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: failure-reported
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ Paste failed: paste keystroke failed (text is on the clipboard, press Ctrl+V): xdotool did not finish in time (3s)\n   Transcript: Stuck ${run.id}.\n" }
+          excludes: { $.stdout_text: "Pasted" }
+      - id: nothing-pasted
+        do: desktop.text
+        with: { window: entry }
+        expect:
+          equal: { $.found: true, $.text: "" }
+          any: { $.nodes: { role: text, editable: true, text: "" } }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Stuck ${run.id}." } }
+      - id: dictate-again
+        do: desktop.keys
+        timeout: 30s
+        with: { window: entry, keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: reported-again
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Stuck ${run.id}.\n" } }
+      - id: pasted-once
+        do: desktop.text
+        with: { window: entry }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.found: true, $.text: "Stuck ${run.id}." }
+          any: { $.nodes: { role: text, editable: true, text: "Stuck ${run.id}." } }
+      - id: sessions
+        do: stream.received
+        with: { after: "${mark}", where: { $.route: stream } }
+        expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[0].closed_by": server, "$.entries[0].close_code": 1000, "$.entries[1].closed_by": server, "$.entries[1].close_code": 1000 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

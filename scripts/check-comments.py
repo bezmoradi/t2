@@ -536,6 +536,40 @@ def check_json(text):
     return []
 
 
+def check_toml(text):
+    position = 0
+    while position < len(text):
+        character = text[position]
+        if character == "#":
+            yield line_at(text, position), COMMENT
+            position = end_of_line(text, position)
+        elif text.startswith(('"""', "'''"), position):
+            position = end_of_toml_block(text, position)
+        elif character in "\"'":
+            end = end_of_quoted(text, position, character, escapes=character == '"')
+            if "\n" in text[position:end]:
+                raise Unreadable(line_at(text, position), f"{character} isn't closed on its line")
+            position = end
+        else:
+            position += 1
+
+
+def end_of_toml_block(text, start):
+    quote = text[start]
+    position = start + 3
+    while position < len(text):
+        if quote == '"' and text[position] == "\\":
+            position += 2
+        elif text.startswith(quote * 3, position):
+            position += 3
+            while text.startswith(quote, position):
+                position += 1
+            return position
+        else:
+            position += 1
+    raise Unreadable(line_at(text, start), f"{quote * 3} is never closed")
+
+
 def check_gitignore(text):
     for number, line in enumerate(text.split("\n"), 1):
         if line.startswith("#"):
@@ -569,6 +603,7 @@ BY_SUFFIX = {
     ".md": has_no_comment_syntax,
     ".py": check_python,
     ".sh": check_shell,
+    ".toml": check_toml,
     ".wav": has_no_comment_syntax,
     ".yaml": check_yaml,
     ".yml": check_yaml,

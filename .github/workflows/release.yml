@@ -57,8 +57,9 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if ! [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
-            echo "::error::$GITHUB_REF isn't a release tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE."
+          number='(0|[1-9][0-9]*)'
+          if ! [[ $TAG =~ ^v$number\.$number\.$number(-[0-9A-Za-z.-]+)?$ ]] || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+            echo "::error::$GITHUB_REF isn't a release tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE whose numbers have no leading zero."
             exit 1
           fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then

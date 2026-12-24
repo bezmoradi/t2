@@ -10,8 +10,9 @@ usage='usage: scripts/release-install.sh VERSION DIST (DIST holds the four t2-VE
 }
 version=$1
 dist=$2
-printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || {
-	echo "release-install: not a version MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-PRERELEASE: $version" >&2
+number='(0|[1-9][0-9]*)'
+printf '%s\n' "$version" | grep -Eqx "$number\.$number\.$number(-[0-9A-Za-z.-]+)?" || {
+	echo "release-install: not a version MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-PRERELEASE without leading zeros: $version" >&2
 	exit 1
 }
 if command -v sha256sum >/dev/null 2>&1; then

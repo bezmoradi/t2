@@ -4,15 +4,17 @@ set -euo pipefail
 usage() {
 	echo "usage: scripts/check-patch-release.sh OWNER/REPOSITORY TAG" >&2
 	echo "  refuses TAG, a patch release, when a pull request merged since the first release of its series, vX.Y.0, is labelled breaking, or isn't labelled; needs gh, GH_TOKEN and the repository's tags" >&2
+	echo "  TAG is vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE, and none of the three numbers has a leading zero" >&2
 	exit 2
 }
 
 [ $# -eq 2 ] || usage
 repository=$1
 tag=$2
-[[ $tag =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]] || usage
+number='(0|[1-9][0-9]*)'
+[[ $tag =~ ^v($number\.$number)\.$number(-[0-9A-Za-z.-]+)?$ ]] || usage
 series=${BASH_REMATCH[1]}
-patch=${BASH_REMATCH[2]}
+patch=${BASH_REMATCH[4]}
 if [ "$patch" -eq 0 ]; then
 	echo "$tag starts the series $series, so it may hold breaking changes."
 	exit 0

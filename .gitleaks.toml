@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The published SHA-256 of the speech model's tokens file"
+condition = "AND"
+paths = ['''^internal/speechfiles/pinned\.go$''']
+regexTarget = "line"
+regexes = ['''tokensFile, "[0-9a-f]{64}"''']

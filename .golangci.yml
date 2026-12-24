@@ -2,7 +2,19 @@ version: "2"
 linters:
   default: standard
   enable:
+    - errorlint
+    - misspell
     - modernize
+    - unconvert
+    - usestdlibvars
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*os.File).Close
+        - (io.ReadCloser).Close
+        - (io.WriteCloser).Close
+        - fmt.Fprintf
+        - os.Remove
+        - os.RemoveAll
   exclusions:
-    presets:
-      - std-error-handling
+    generated: disable

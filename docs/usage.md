@@ -16,7 +16,7 @@ Run `t2`, hold Ctrl + Shift, and speak. When you let go, t2 stops recording, tra
 ## Pasting on Linux
 
 | Session | What happens |
-|---|---|
+| --- | --- |
 | X11 | Pasted with Ctrl + V |
 | Wayland on labwc, Sway, Hyprland, COSMIC, niri and other compositors with the virtual-keyboard protocol, with `wtype` installed | Typed into the app, as if from a keyboard, and also copied to the clipboard |
 | Wayland on GNOME or KDE Plasma | Copied to the clipboard; press Ctrl + V yourself. These desktops don't accept keystrokes sent by other programs |

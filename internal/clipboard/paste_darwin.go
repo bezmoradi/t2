@@ -91,7 +91,7 @@ func CopyText(text string) error {
 	cmd := exec.Command("pbcopy")
 	cmd.Stdin = strings.NewReader(text)
 	if err := boundedtool.RunForAtMost(cmd, clipboardToolTimeout); err != nil {
-		return fmt.Errorf("failed to copy to clipboard: pbcopy: %v", err)
+		return fmt.Errorf("failed to copy to clipboard: pbcopy: %w", err)
 	}
 
 	return nil
@@ -193,7 +193,7 @@ func scriptAnswerWithin(cmd *exec.Cmd, limit time.Duration) (string, error) {
 		return "", complaints.explain(errScriptFailed)
 	case err := <-exited:
 		if err != nil {
-			return "", complaints.explain(fmt.Errorf("%w (%v)", errScriptFailed, err))
+			return "", complaints.explain(fmt.Errorf("%w (%w)", errScriptFailed, err))
 		}
 		return strings.TrimSpace(string(answer.received)), nil
 	case <-time.After(limit):

@@ -86,7 +86,7 @@ func (d *Daemon) Run() error {
 
 	if err := d.hotkeys.Start(); err != nil {
 		printWarnings()
-		return fmt.Errorf("failed to start hotkey: %v", err)
+		return fmt.Errorf("failed to start hotkey: %w", err)
 	}
 
 	signals := make(chan os.Signal, 2)

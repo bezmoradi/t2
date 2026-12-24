@@ -30,7 +30,7 @@ if [ -n "${T2_PROCTOR_PROGRAM:-}" ]; then
 else
 	mkdir -m 700 "$program_dir"
 	program=$program_dir/t2
-	GOTOOLCHAIN=go1.27.4 GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$program" ./cmd/t2
+	GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$program" ./cmd/t2
 	chmod 755 "$program"
 fi
 rm -rf "${dir:?}/certs"

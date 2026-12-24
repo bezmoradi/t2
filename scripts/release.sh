@@ -17,7 +17,8 @@ version=$1
 out=${2:-dist}
 shift $(($# >= 2 ? 2 : 1))
 targets=${*:-$all_targets}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "release: invalid version $version" >&2; usage; }
+number='(0|[1-9][0-9]*)'
+[[ $version =~ ^$number\.$number\.$number(-[0-9A-Za-z.-]+)?$ ]] || { echo "release: invalid version $version" >&2; usage; }
 for t in $targets; do
 	case " $all_targets " in
 	*" $t "*) ;;

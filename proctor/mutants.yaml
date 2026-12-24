@@ -273,8 +273,8 @@
   killed_by: [KBD-001, KBD-002, ENV-004]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tprintWarnings()\n\t\treturn fmt.Errorf(\"failed to start hotkey: %v\", err)"
-      replace: "\t\treturn fmt.Errorf(\"failed to start hotkey: %v\", err)"
+      find: "\t\tprintWarnings()\n\t\treturn fmt.Errorf(\"failed to start hotkey: %w\", err)"
+      replace: "\t\treturn fmt.Errorf(\"failed to start hotkey: %w\", err)"
 - id: M-70
   title: a refused /dev/input node no longer says the input group is needed
   killed_by: [ENV-004]

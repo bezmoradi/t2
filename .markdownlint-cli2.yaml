@@ -1,0 +1,6 @@
+noInlineConfig: true
+config:
+  default: true
+  MD013: false
+  MD033:
+    allowed_elements: [h1, img, p, sub]

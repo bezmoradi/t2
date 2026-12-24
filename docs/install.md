@@ -68,7 +68,7 @@ The release builds run on macOS 13 Ventura or later and need nothing else instal
 At run time t2 calls these tools, so install the ones for your session (`echo $XDG_SESSION_TYPE` prints `x11` or `wayland`):
 
 | What for | Tool | Debian / Ubuntu | Fedora | Arch |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Recording and beeps (PulseAudio, or PipeWire with `pipewire-pulse`) | `parecord`, `pacat` | `pulseaudio-utils` | `pulseaudio-utils` | `libpulse` |
 | Clipboard on X11 | `xclip` (or `xsel`) | `xclip` | `xclip` | `xclip` |
 | Pasting on X11 | `xdotool` | `xdotool` | `xdotool` | `xdotool` |

@@ -37,13 +37,13 @@ func openX11() (*x11Keyboard, error) {
 
 	conn, err := xgb.NewConn()
 	if err != nil {
-		return nil, fmt.Errorf("cannot connect to the X server: %v", err)
+		return nil, fmt.Errorf("cannot connect to the X server: %w", err)
 	}
 
 	mm, err := xproto.GetModifierMapping(conn).Reply()
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("reading the X modifier map: %v", err)
+		return nil, fmt.Errorf("reading the X modifier map: %w", err)
 	}
 	keycodesPerRow := int(mm.KeycodesPerModifier)
 	keycodesInRow := func(row int) []byte {

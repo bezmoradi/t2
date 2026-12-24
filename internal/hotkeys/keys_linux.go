@@ -31,7 +31,7 @@ func openKeyboard() error {
 		if err != nil {
 			e, evErr := openEvdev()
 			if evErr != nil {
-				return fmt.Errorf("%v; %v", err, evErr)
+				return fmt.Errorf("%w; %w", err, evErr)
 			}
 			kb = x11FallbackKeyboard{keyboard: e, x11Err: err}
 		} else {

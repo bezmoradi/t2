@@ -90,7 +90,7 @@ func runWithoutCapturingOutput(t tool, input string, timeout time.Duration, extr
 		return fmt.Errorf("%s %w (%v)", t.args[0], err, timeout)
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %v", t.args[0], err)
+		return fmt.Errorf("%s: %w", t.args[0], err)
 	}
 	return nil
 }
@@ -115,7 +115,7 @@ func CopyText(text string) error {
 	if len(errs) == 0 {
 		return fmt.Errorf("failed to copy to clipboard: no clipboard tool found, install %s", tools[0].packageName)
 	}
-	return fmt.Errorf("failed to copy to clipboard: %v", errors.Join(errs...))
+	return fmt.Errorf("failed to copy to clipboard: %w", errors.Join(errs...))
 }
 
 func PasteOnce(text string, _ func(string)) error {
@@ -133,7 +133,7 @@ func PasteOnce(text string, _ func(string)) error {
 	time.Sleep(clipboardSettleDelay)
 
 	if err := runWithoutCapturingOutput(xdotoolCtrlV, "", toolTimeout); err != nil {
-		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press %s): %v", PasteKeys, err)
+		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press %s): %w", PasteKeys, err)
 	}
 	return nil
 }
@@ -154,12 +154,12 @@ func copyThenType(text string) error {
 	case err == nil:
 		return nil
 	case stoppedPartway && copyErr != nil:
-		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete; it could not be copied either: %v", typingTimeout.Round(time.Second), copyErr)
+		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete; it could not be copied either: %w", typingTimeout.Round(time.Second), copyErr)
 	case stoppedPartway:
 		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete (the full text is on the clipboard, press %s)", typingTimeout.Round(time.Second), PasteKeys)
 	case copyErr != nil:
-		return fmt.Errorf("could not type the text (%v), and %v", err, copyErr)
+		return fmt.Errorf("could not type the text (%w), and %w", err, copyErr)
 	default:
-		return fmt.Errorf("%w (%v)", ErrCopiedOnly, err)
+		return fmt.Errorf("%w (%w)", ErrCopiedOnly, err)
 	}
 }

@@ -1,0 +1,73 @@
+#!/bin/sh
+set -eu
+usage() {
+	echo "usage: scripts/check-archives.sh VERSION DIST TARGET..." >&2
+	echo "  checks the archives scripts/release.sh VERSION DIST TARGET... built; the TARGETs share one system and hold this machine's" >&2
+	exit 2
+}
+[ $# -ge 3 ] || usage
+version=$1
+dist=$(cd "$2" && pwd)
+shift 2
+work=$(mktemp -d "${TMPDIR:-/tmp}/t2-archives.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+fail() {
+	echo "::error::$*"
+	exit 1
+}
+
+if command -v sha256sum >/dev/null 2>&1; then
+	check_sums() { sha256sum --strict -c SHA256SUMS; }
+else
+	check_sums() { shasum -a 256 --strict -c SHA256SUMS; }
+fi
+
+check_linux_program() {
+	case $2 in
+	amd64) machine=x86-64 ;;
+	arm64) machine=aarch64 ;;
+	esac
+	kind=$(file -b "$1")
+	case $kind in
+	"ELF 64-bit"*" $machine,"*"dynamically linked"*) ;;
+	*) fail "$name/t2 is $kind, not a $machine program that can load the speech engine." ;;
+	esac
+	go version -m "$1" >"$work/build-info"
+	grep -q 'CGO_ENABLED=0' "$work/build-info" || fail "$name/t2 wasn't built with CGO_ENABLED=0."
+}
+
+check_darwin_program() {
+	case $2 in
+	amd64) machine=x86_64 ;;
+	arm64) machine=arm64 ;;
+	esac
+	[ "$(lipo -archs "$1")" = "$machine" ] || fail "$name/t2 isn't an $machine program."
+	otool -L "$1" >"$work/libraries"
+	grep -q 'AudioToolbox\.framework' "$work/libraries" || fail "$name/t2 doesn't link AudioToolbox, so it was built without cgo."
+	vtool -show-build "$1" >"$work/platform"
+	grep -Eqx ' *minos 13\.0' "$work/platform" || fail "$name/t2 isn't built for macOS 13.0 and later."
+}
+
+this_machine=$(go env GOHOSTOS)/$(go env GOHOSTARCH)
+ran=
+for target in "$@"; do
+	name=t2-$version-$(printf '%s' "$target" | tr / -)
+	tar -xzf "$dist/$name.tar.gz" -C "$work"
+	(cd "$work/$name" && check_sums) || fail "a file in $name.tar.gz differs from its SHA256SUMS."
+	program=$work/$name/t2
+	[ -x "$program" ] || fail "$name/t2 isn't executable."
+	case $target in
+	linux/amd64 | linux/arm64) check_linux_program "$program" "${target#*/}" ;;
+	darwin/amd64 | darwin/arm64) check_darwin_program "$program" "${target#*/}" ;;
+	*) usage ;;
+	esac
+	if [ "$target" = "$this_machine" ]; then
+		reported=$("$program" --version)
+		[ "$reported" = "T2 (Talk to Text) v$version" ] || fail "The $target t2 reports $reported, not v$version."
+		ran=1
+	fi
+	echo "$name.tar.gz holds a sound $target program."
+done
+[ -n "$ran" ] || fail "none of $* is for this machine, $this_machine, so no program was run."

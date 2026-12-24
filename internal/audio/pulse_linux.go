@@ -71,10 +71,10 @@ func OpenStream(sampleRate, frames int) (Stream, error) {
 
 	out, err := p.cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("opening the microphone: %v", err)
+		return nil, fmt.Errorf("opening the microphone: %w", err)
 	}
 	if err := p.cmd.Start(); err != nil {
-		return nil, fmt.Errorf("opening the microphone: %v", err)
+		return nil, fmt.Errorf("opening the microphone: %w", err)
 	}
 	go p.pump(out)
 	return p, nil

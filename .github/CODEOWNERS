@@ -1,5 +1,13 @@
 /proctor/ @bezmoradi
+/scripts/ @bezmoradi
 /.github/ @bezmoradi
-/.gitattributes @bezmoradi
-/.gitmodules @bezmoradi
-/.lfsconfig @bezmoradi
+/.githooks/ @bezmoradi
+.golangci.* @bezmoradi
+.gitleaks* @bezmoradi
+.typos.toml @bezmoradi
+.markdownlint* @bezmoradi
+.lycheeignore @bezmoradi
+go.work @bezmoradi
+.gitattributes @bezmoradi
+.gitmodules @bezmoradi
+.lfsconfig @bezmoradi

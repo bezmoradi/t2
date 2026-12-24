@@ -1,9 +1,9 @@
-FROM debian:bookworm-slim AS engine
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS engine
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
 COPY desk/engine/stand-in.c /stand-in.c
 RUN gcc -Wall -Wextra -Werror -O1 -shared -fPIC -o /libsherpa-onnx-c-api.so /stand-in.c
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini xvfb xdotool xclip pulseaudio pulseaudio-utils dbus at-spi2-core socat procps \
       python3 python3-xlib python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 \

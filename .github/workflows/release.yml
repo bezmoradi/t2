@@ -1,4 +1,4 @@
-name: release
+name: Release
 
 on:
   push:
@@ -10,69 +10,33 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  proctor:
-    name: Proctor passed on this commit
+  checks:
+    name: CI and Proctor passed on this commit
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Wait for the Proctor run that main's push of this commit started, and require its verdict to have passed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Wait for the CI and Proctor runs of main's push of this commit, and require both to have passed
         env:
           GH_TOKEN: ${{ github.token }}
-          VERDICT: Proctor verdict
-        run: |
-          set -euo pipefail
-          start=$(date +%s)
-          while :; do
-            waited=$(( $(date +%s) - start ))
-            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/proctor.yml/runs" \
-              -f head_sha="$GITHUB_SHA" -f event=push -f branch=main -f per_page=100 > "$RUNNER_TEMP/runs.json"
-            run=$(jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[]
-              | select(.head_sha == $sha and .event == "push" and .head_branch == "main" and .head_repository.full_name == $repo)]
-              | max_by(.run_number) // empty' "$RUNNER_TEMP/runs.json")
-            if [ -z "$run" ]; then
-              if [ "$waited" -ge 600 ]; then
-                echo "::error::No Proctor run on main's push of $GITHUB_SHA. Tag a commit whose push to main ran Proctor (.github/workflows/proctor.yml) and passed."
-                exit 1
-              fi
-              echo "No Proctor run for $GITHUB_SHA on main yet; waiting."
-              sleep 30
-              continue
-            fi
-            id=$(printf '%s' "$run" | jq -r '.id')
-            url=$(printf '%s' "$run" | jq -r '.html_url')
-            status=$(printf '%s' "$run" | jq -r '.status')
-            conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
-            if [ "$status" != completed ]; then
-              if [ "$waited" -ge 5400 ]; then
-                echo "::error::Proctor's run $url for $GITHUB_SHA is still $status after $((waited / 60)) minutes; re-run this release once it has passed."
-                exit 1
-              fi
-              echo "Proctor's run $url for $GITHUB_SHA is $status; waiting."
-              sleep 60
-              continue
-            fi
-            break
-          done
-          if [ "$conclusion" != success ]; then
-            echo "::error::Proctor's run $url for $GITHUB_SHA concluded '$conclusion', not success, so this commit isn't released."
-            exit 1
-          fi
-          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -f per_page=100 > "$RUNNER_TEMP/jobs.json"
-          verdict=$(jq -r --arg name "$VERDICT" '[.jobs[] | select(.name == $name)] | if length == 1 then .[0].conclusion // "" else "missing" end' "$RUNNER_TEMP/jobs.json")
-          if [ "$verdict" != success ]; then
-            echo "::error::The $VERDICT job of Proctor's run $url for $GITHUB_SHA is '$verdict', not success, so this commit isn't released."
-            exit 1
-          fi
-          echo "Proctor's run $url for $GITHUB_SHA passed, its $VERDICT job included."
+        run: scripts/require-ci.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
 
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -93,7 +57,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+          if ! [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
             echo "::error::$GITHUB_REF isn't a release tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE."
             exit 1
           fi
@@ -107,6 +71,11 @@ jobs:
             exit 1
           fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: A patch release holds no breaking change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: scripts/check-patch-release.sh "$GITHUB_REPOSITORY" "$TAG"
 
   linux:
     needs: version
@@ -129,32 +98,7 @@ jobs:
       - name: Check the linux archives
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          for target in amd64:x86-64 arm64:aarch64; do
-            name="t2-$VERSION-linux-${target%%:*}"
-            check="$RUNNER_TEMP/check/$name"
-            mkdir -p "$check"
-            tar -xzf "$dist/$name.tar.gz" -C "$check" --no-same-owner
-            (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x t2)
-            kind=$(file -b "$check/$name/t2")
-            case $kind in
-            "ELF 64-bit"*" ${target#*:},"*"dynamically linked"*) ;;
-            *)
-              echo "::error::$name/t2 is $kind, not a ${target#*:} program that can load the speech engine."
-              exit 1
-              ;;
-            esac
-            if go version -m "$check/$name/t2" | grep -q 'CGO_ENABLED=1'; then
-              echo "::error::$name/t2 was built with cgo."
-              exit 1
-            fi
-          done
-          got=$("$RUNNER_TEMP/check/t2-$VERSION-linux-amd64/t2-$VERSION-linux-amd64/t2" --version)
-          if [ "$got" != "T2 (Talk to Text) v$VERSION" ]; then
-            echo "::error::The linux/amd64 t2 reports $got, not v$VERSION."
-            exit 1
-          fi
+        run: sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" linux/amd64 linux/arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: linux
@@ -185,32 +129,7 @@ jobs:
       - name: Check the darwin archives
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          for target in amd64:x86_64 arm64:arm64; do
-            name="t2-$VERSION-darwin-${target%%:*}"
-            check="$RUNNER_TEMP/check/$name"
-            mkdir -p "$check"
-            tar -xzf "$dist/$name.tar.gz" -C "$check"
-            (cd "$check/$name" && shasum -a 256 -c SHA256SUMS && test -x t2)
-            if [ "$(lipo -archs "$check/$name/t2")" != "${target#*:}" ]; then
-              echo "::error::$name/t2 isn't a ${target#*:} program."
-              exit 1
-            fi
-            if ! otool -L "$check/$name/t2" | grep -q AudioToolbox.framework; then
-              echo "::error::$name/t2 doesn't link AudioToolbox, so it was built without cgo."
-              exit 1
-            fi
-            if ! vtool -show-build "$check/$name/t2" | grep -Eqx ' *minos 13\.0'; then
-              echo "::error::$name/t2 isn't built for macOS 13.0 and later."
-              exit 1
-            fi
-          done
-          got=$("$RUNNER_TEMP/check/t2-$VERSION-darwin-arm64/t2-$VERSION-darwin-arm64/t2" --version)
-          if [ "$got" != "T2 (Talk to Text) v$VERSION" ]; then
-            echo "::error::The darwin/arm64 t2 reports $got, not v$VERSION."
-            exit 1
-          fi
+        run: sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darwin
@@ -221,7 +140,7 @@ jobs:
           retention-days: 1
 
   assemble:
-    needs: [proctor, version, linux, darwin]
+    needs: [checks, version, linux, darwin]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -254,28 +173,7 @@ jobs:
       - name: Check the archives and install.sh
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          (cd "$dist" && sha256sum --strict -c SHA256SUMS)
-          [ "$(wc -l < "$dist/SHA256SUMS")" = 6 ]
-          install="$dist/install.sh"
-          if grep -q '@[A-Z0-9_]*@' "$install" || ! sh -n "$install" || [ "$(grep -cxF "version='$VERSION'" "$install")" != 1 ]; then
-            echo "::error::install.sh still holds a placeholder, doesn't parse, or doesn't carry version $VERSION."
-            exit 1
-          fi
-          for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-            name="t2-$VERSION-$target"
-            sum=$(awk -v n="$name.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dist/SHA256SUMS")
-            key=$(printf '%s' "$target" | tr - _)
-            if ! printf '%s\n' "$sum" | grep -Eqx '[0-9a-f]{64}' || [ "$(grep -cxF "sha256_$key='$sum'" "$install")" != 1 ]; then
-              echo "::error::install.sh doesn't carry the SHA256SUMS checksum of $name.tar.gz."
-              exit 1
-            fi
-            check="$RUNNER_TEMP/check/$name"
-            mkdir -p "$check"
-            tar -xzf "$dist/$name.tar.gz" -C "$check" --no-same-owner
-            (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x t2 && cmp NOTICES.txt "$dist/t2-$VERSION-NOTICES.txt")
-          done
+        run: sh scripts/check-release.sh "$VERSION" "$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dist

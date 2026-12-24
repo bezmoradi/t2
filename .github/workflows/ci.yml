@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No test files or testdata
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh tests
+      - name: Files
+        if: ${{ !cancelled() }}
+        run: sh scripts/check-files.sh
+      - name: Spelling
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh spelling
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh actionlint
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/lint.sh zizmor
+      - name: Shell
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh shell
+      - name: Python
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh python
+      - name: Markdown
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh markdown
+      - name: Links
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh links
+      - name: Secrets in the whole history
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh secrets
+      - name: No comments
+        if: ${{ !cancelled() }}
+        run: scripts/check-comments.py
+      - name: Required checks
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh required
+
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - &setup-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - &restore-cache
+        name: Restore this job's cache from main
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+            ~/go/pkg/mod
+          key: ${{ github.job }}-${{ hashFiles('go.sum', 'go.mod') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ hashFiles('go.sum', 'go.mod') }}-
+      - &keep-cache
+        name: Restore this job's cache, and save it when the job ends on main
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+            ~/go/pkg/mod
+          key: ${{ github.job }}-${{ hashFiles('go.sum', 'go.mod') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ hashFiles('go.sum', 'go.mod') }}-
+      - name: Build, vet, gofmt, go mod tidy and go fix
+        run: sh scripts/check-go.sh modules
+      - name: golangci-lint for linux, darwin and windows
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh go
+
+  build:
+    name: Build (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *setup-go
+      - *restore-cache
+      - *keep-cache
+      - name: Build t2, run it and compare its version
+        run: sh scripts/check-build.sh
+
+  cross:
+    name: Cross-builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *setup-go
+      - *restore-cache
+      - *keep-cache
+      - name: Build and vet for every platform, without cgo
+        run: sh scripts/check-go.sh cross
+
+  archives:
+    name: Release archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *setup-go
+      - *restore-cache
+      - *keep-cache
+      - name: Build and check the linux archives as a release does
+        run: sh scripts/check-rehearsal.sh
+
+  vulnerabilities:
+    name: Vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *setup-go
+      - *restore-cache
+      - *keep-cache
+      - name: govulncheck for linux and darwin
+        run: sh scripts/check-go.sh vulnerabilities

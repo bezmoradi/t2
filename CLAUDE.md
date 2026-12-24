@@ -12,14 +12,13 @@ go run -race ./cmd/t2 -v         # run from source; -v prints timings and chunks
 go install github.com/bezmoradi/t2/cmd/t2@main
 scripts/release.sh 1.3.1 /tmp/t2-dist   # local release, clean checkout on macOS: four archives, install.sh, SHA256SUMS
 
-git config core.hooksPath .githooks   # once per clone: runs scripts/check-comments.py before each commit
+git config core.hooksPath .githooks   # once per clone: the staged files before each commit, and the cgo build before each push on a Mac
 
-# Checks to run before any commit: no comments, and every platform must lint, vet and build
-scripts/check-comments.py
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0   # the version .github/workflows/lint.yml pins
-for os in linux darwin windows; do GOOS=$os CGO_ENABLED=0 golangci-lint run ./...; done
-go vet ./... && GOOS=linux CGO_ENABLED=0 go vet ./... && GOOS=windows go vet ./...
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./... && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build ./...
+sh scripts/verify.sh             # every check a machine can run; the ones below are its parts
+scripts/check-comments.py        # before any commit
+sh scripts/check-go.sh modules   # before any commit: build, vet, gofmt, go mod tidy, go fix
+sh scripts/check-go.sh cross     # before any commit: build and vet for every platform, without cgo
+sh scripts/lint.sh go            # before any commit: golangci-lint for every platform
 ```
 
 Running the real binary creates `~/.config/t2` (mode 0700) and its lock file, and exits if another t2 holds the lock. The folder comes from the user database (`os/user`), not `$HOME`, so a temporary `HOME` doesn't isolate a run: it still takes the real lock, and a failed dictation replaces the user's saved recording. Run experiments in a container, or as another user. The speech engine and model are in `~/.local/share/t2`, found the same way.
@@ -38,22 +37,21 @@ Linux can be run end to end in Docker (`golang:1.27-bookworm`):
 
 ## Constraints
 
-- **No comments in the code, ever.** That covers every file git tracks except Markdown: no doc comments, no docstrings, no inline comments, no commented-out code, no lint or type suppression (`//nolint`, `# shellcheck`, `# type: ignore`, a `#pragma` that turns a warning off), and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are lines the toolchain reads: `//go:build` in Go and C files, `//go:embed`, `// indirect` in `go.mod`, the `#cgo` and `#include` lines of a cgo preamble directly above `import "C"`, and a script's `#!` line. `scripts/check-comments.py` enforces this in the `.githooks/pre-commit` hook and in CI (`No comments`), and fails on a file type it doesn't know: teach it to read the new type, never to skip it. Ask the owner before code needs `//export`. C code goes in `.c` and `.h` files (`aq_darwin.c`, `keys_darwin.c`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
+- **No comments in the code, ever.** That covers every file git tracks except Markdown: no doc comments, no docstrings, no inline comments, no commented-out code, no lint or type suppression (`//nolint`, `# shellcheck`, `# type: ignore`, a `#pragma` that turns a warning off), and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are lines the toolchain reads: `//go:build` in Go and C files, `//go:embed`, `// indirect` in `go.mod`, the `#cgo` and `#include` lines of a cgo preamble directly above `import "C"`, and a script's `#!` line. `scripts/check-comments.py` enforces this on the staged files in the `.githooks/pre-commit` hook and in CI (the `No comments` step of `Static checks`), and fails on a file type it doesn't know: teach it to read the new type, never to skip it. Ask the owner before code needs `//export`. C code goes in `.c` and `.h` files (`aq_darwin.c`, `keys_darwin.c`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
 - **Nothing the user says leaves the computer.** There is no cloud service and no fallback to one. The only requests t2 makes are the update check and the one download, which it asks for first.
 - **The speech engine and model** are pinned in `internal/speechfiles/pinned.go`: versions, URLs, sizes and SHA-256 sums. They are never in the binary, the repository or the release archives. A download goes to `.unfinished-download` beside its final place, each file is checked before it's used, and the folders are renamed into place last, so a folder that exists is complete. To move to another version, change `engineName` or `modelName` too, or an older folder is taken for the new one.
 - **The model is CC BY 4.0**, so the README credits NVIDIA, links the licence and says which conversion t2 uses. Keep that when changing models.
 - **Text from the speech engine** (transcripts, error messages) goes through `transcription.Sanitize` (or the daemon's `errText`) before it's printed or pasted, because it can contain terminal control characters. The update check's response is capped at 1 MiB. The update check prints a tag only once it parses as `vMAJOR.MINOR.PATCH`.
 - **The paste keystroke, or the typing on Wayland, is sent once and never retried.** osascript and the Linux tools can report a failure after the keys were delivered, and a second paste corrupts what the user is typing. The text stays on the clipboard either way.
 - **No cgo on Linux.** `go install` there must work with no C compiler and no `-dev` packages, and the release's linux archives are built with `CGO_ENABLED=0`. That's why the X11 poller uses `github.com/jezek/xgb` instead of Xlib, why capture and beeps run `parecord` and `pacat`, and why the speech engine's library is loaded with `github.com/ebitengine/purego`. purego makes the Linux program link dynamically against glibc, so it doesn't start on musl distributions; the engine needs glibc there anyway.
-- **GitHub text:** `.github/workflows/claude.yml` reacts to mentions of the bot. Put handles in backticks in issues, PRs and comments.
-- **Toolchain:** go.mod requires go 1.27.3, for the patched crypto/tls and crypto/x509. It pins `godebug x509sslcertoverrideplatform=0` so certificate checks stay on Apple's verifier.
+- **Toolchain:** go.mod names the Go patch release that every build uses, in CI, in the Proctor suite and in a release; keep it at the newest, for its security fixes. It pins `godebug x509sslcertoverrideplatform=0` so certificate checks stay on Apple's verifier.
 
 ## Platform split
 
 Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_linux.go` hold the real backends. `*_other.go` are stubs that compile everywhere else, and on macOS without a C compiler, and fail at startup with one sentence instead of failing to build. Shared code must not name a platform's tools or settings; ask the package instead (`clipboard.PasteKeys`, `audio.SoundSettings()`, `audio.Backend()`).
 
 | Package | macOS | Linux |
-|---|---|---|
+| --- | --- | --- |
 | `internal/audio` | AudioQueue (`aq_darwin.c`), afplay beeps | One `parecord --raw` process per recording (PulseAudio, or PipeWire through pipewire-pulse); generated tones through `pacat` |
 | `internal/hotkeys` | CoreGraphics key state (`keys_darwin.c`) | The X server's key map through xgb when `DISPLAY` is set and `WAYLAND_DISPLAY` isn't (`x11_linux.go`); otherwise EVIOCGKEY on every `/dev/input` keyboard (`evdev_linux.go`) |
 | `internal/clipboard` | pbcopy + osascript Cmd+V | xclip/xsel + xdotool Ctrl+V on X11; on Wayland, wl-copy, then wtype types the text |
@@ -61,6 +59,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 ## Architecture
 
 **Daemon (`internal/app/daemon.go`).**
+
 - A press starts capture and the start beep.
 - A release only stops capture. Everything after it runs, for each `hold`, in an ordered background queue: waiting for the transcript, and the paste. The last piece starts transcribing at the release, not at its turn in the queue. So the next hold can record at once, and results paste in the order they were spoken, each once the hotkey is up (`waitKeysUp`).
 - Skip paths, checked first: a cancelled hold (another key pressed), a quick press under 400 ms, no audio at all, and silence below RMS 150. None of them transcribes. A hold cancelled after 3 s or more is saved; taps, quick presses and silent holds never are, because there's one slot and they would overwrite a failure's recording.
@@ -73,12 +72,14 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 **Sink (`internal/app/sink.go`).** The capture goroutine only appends audio. A per-recording goroutine transcribes it, so a slow engine can neither overflow capture nor look like a stuck stop. It waits for the release, except that each time more than 30 s is waiting it transcribes a piece while the keys are still held, cut at the quietest 200 ms between 20 and 30 s (`transcription.NextSegmentBytes`). The pieces keep the wait after a long dictation short and the memory bounded: in one piece, 5 minutes took 5 GB and more than 2 minutes on a Pi 5. `recording.captured` is append-only, so a piece is read outside the lock.
 
 **Audio (`internal/audio`).**
+
 - `Stream` is the backend interface; `OpenStream` opens the platform's backend for each recording, on the current default microphone.
 - The capture loop never blocks inside the audio layer: it polls `Available` and reads only whole chunks. On macOS the AudioQueue callback (`aq_darwin.c`) only copies into the mutex-guarded ring that Go polls; it must never call into Go or block, or the CoreAudio thread can deadlock.
 - `Recorder.Stop` bounds its waits. If a stream won't close, `Outcome.Wedged` is set, and the daemon finishes the recording, waits 10 s, then re-execs itself (`restartProcess`). That's limited to 3 times an hour, counted in `T2_RESTART_TIMES`. If that variable can't be set, the restart is skipped, since the limit could never be reached. A press while wedged plays no beep, because the player would be left a zombie at exec. The restart waits up to 15 s for released recordings first, because exec kills them, and saves those still unfinished.
 - This watchdog exists because PortAudio's CoreAudio backend deadlocked in `Pa_StopStream` and left t2 deaf until restarted. AudioQueue replaced PortAudio for that reason. On Linux, Close kills `parecord`, so it can't hang, and `Pdeathsig` stops the microphone staying open if t2 dies.
 
 **Hotkeys (`internal/hotkeys`).**
+
 - One poller (`simple.go`, every 100 ms) runs over two per-platform probes, `ctrlShiftDown` and `otherKeyDown`, so a hold behaves the same everywhere:
   - Ctrl+Shift alone starts it;
   - Alt or Super (Cmd or Option on macOS) with it rejects it. They aren't merely ignored, because Cmd+Ctrl+Shift+4 is screenshot-to-clipboard, and a recording would race it for the pasteboard;
@@ -90,6 +91,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - On Wayland, no program can see keys typed into another program's window, X11 programs under XWayland included. That's why Wayland uses `/dev/input`, which needs the `input` group. The GlobalShortcuts portal was rejected for two reasons: a trigger can't be modifier-only, and it can't report the cancel.
 
 **Clipboard (`internal/clipboard`).**
+
 - On Wayland, t2 types the text (`wtype -`, reading stdin) instead of sending Ctrl+V. GTK3 apps, Mousepad among them, ignore every shortcut wtype sends: wtype presses keys from a keymap it generates, which GTK3's shortcut matching misses, while typed characters arrive intact. Seen on labwc and Sway. The text is still copied first, as the fallback, and a failed copy doesn't stop the typing.
 - wtype runs with `LC_ALL=C.UTF-8`. In a locale that isn't UTF-8 it stops at the first non-ASCII character and still exits 0.
 - On macOS, when Windows App (`com.microsoft.rdc.macos`) is frontmost and not full screen, the paste script brings Finder to the front and Windows App back before Cmd+V. A user reported (#33) that Windows App pastes an older clipboard entry into the remote session while t2 reports "Pasted", and that refocusing it by hand fixes it. The cause is unknown and the failure wasn't reproduced outside t2; the reporter confirmed that v1.4.2-rc.1, which added the refocus, fixed it. Full screen is left out because the switch moves to another Space and Finder ends up in front, so Cmd+V went to Finder (seen with TextEdit). The script checks that Windows App is still frontmost just before the keystroke and otherwise sends nothing and returns `ErrCopiedOnly`. `-v` logs the frontmost app, what was done, timings, and, for Windows App, whether `pbpaste` still returns the transcript after the paste. The frontmost check costs about 10 ms per paste. Loading AppKit into the script to read the pasteboard's change count would cost about 300 ms, which is why `pbpaste` is used instead.
@@ -99,6 +101,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 - On Linux every tool gets 3 s, because wl-copy can hang on GNOME. Typing gets 3 s plus 50 ms a character: wtype types about 4 ms a character on a Pi 5, and being stopped partway leaves the text half typed, which is reported as a failure, not as "Copied".
 
 **Transcription (`internal/transcription`).**
+
 - t2 runs itself as a child, `t2 transcription-helper <library> <model files>`, which loads `libsherpa-onnx-c-api` with purego and keeps the model loaded. A crash in the native library ends the child, not t2: the recording is saved, and the next one starts a new child. The first load takes about 3 s on a Pi 5, and starts as soon as t2 does.
 - Audio goes to the child on stdin (a 32-bit length, then PCM), and JSON replies come back on file descriptor 3, because the library may print to stdout. When t2 exits, however it exits, stdin ends and so does the child. The child ignores SIGINT, SIGTERM and SIGHUP: Ctrl+C reaches the whole process group, and shutdown still has recordings to transcribe.
 - sherpa-onnx's own programs don't fit: `sherpa-onnx-offline` loads the model for every run and reads only regular files, and `sherpa-onnx-offline-websocket-server` listens on every network interface. parakeet.cpp has suitable programs, with Metal, but its macOS builds need macOS 14.
@@ -113,18 +116,22 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 ## Pull requests
 
 - `.github/workflows/pull-requests.yml` (`Linked issue`) fails a pull request that links no issue: write `Closes #<issue>` in its description. Dependabot's pull requests are exempt.
-- `.github/workflows/workflow-guard.yml` (`Workflow guard`) fails a pull request that changes `.github/`, `scripts/`, `proctor/`, `.gitattributes`, `.gitmodules`, `.lfsconfig` or a `CODEOWNERS` file, the files that define its own checks, until `bezmoradi` adds the `review-override` label after its latest push; a later push needs the label added again. It runs on `pull_request_target`, so it always runs main's copy, and a change to it takes effect once merged.
+- The same workflow's `Breaking label` fails a pull request that doesn't carry exactly one of the labels `breaking` and `not-breaking`. `docs/development.md` says what is breaking. Dependabot's count as `not-breaking` when they carry neither. Give the label when you open the pull request: any label starts the Proctor suite again and cancels the run before it.
+- `.github/workflows/ci.yml` (`CI`) runs the checks of `scripts/verify.sh` with the same scripts, on every pull request, every push to main, every Monday and by hand. No check's logic or version is in the workflow. A pull request can't merge while one fails.
+- `.github/workflows/workflow-guard.yml` (`Workflow guard`) fails a pull request that changes `.github/`, `.githooks/`, `scripts/`, `proctor/`, a linter's configuration, `.gitattributes`, `.gitmodules`, `.lfsconfig` or a `CODEOWNERS` file, the files that define its own checks, until `bezmoradi` adds the `review-override` label after its latest push; a later push needs the label added again. Only the owner adds it: ask for it, and never add it yourself. It runs on `pull_request_target`, so it always runs main's copy, and a change to it takes effect once merged.
+
+- `.github/workflows/claude-code-review.yml` (`Claude Code Review`) reviews a pull request only when the owner asks for it in a new comment, by the instructions in `.github/claude-review.md`. It isn't a required check, but the merge is blocked from that comment until a review of the latest commit passes (`docs/development.md`, Claude review). Never post that comment or dismiss a review yourself.
 
 ## Releases
 
 - The version lives only in `internal/version/version.go` (`VERSION`, a constant, so not set by ldflags). `release.sh` and the release workflow refuse a tag or version that isn't `VERSION`. Versions up to v1.3.1 read that file on main for their update check, so keep the line as `const VERSION = "v…"`.
 - The update check (`version.NotifyIfOutdated`, run in a goroutine at startup) asks `https://api.github.com/repos/bezmoradi/t2/releases/latest`, so it announces only a published release, the one the hint's `install.sh` installs. It ignores drafts and prereleases, prints nothing on any error, non-200 response or after the client's 5 s timeout, never prints a folder name that `transcription.Sanitize` would change (it then says that the command won't update this copy, and why), and is off when `T2_NO_UPDATE_CHECK`, `CI` or `GITHUB_ACTIONS` is set to a non-empty value. To try it, point `latestReleaseURL` at a local server in a copy of the repository.
 - The steps to cut a release are in `docs/development.md`'s Release section.
-- `.github/workflows/release.yml` runs on a `v*` tag on main pushed by the owner. Its `proctor` job runs no tests: it waits for the Proctor run that main's push of the tagged commit started (`proctor.yml`) and fails unless that run and its `Proctor verdict` job passed, so tag a commit whose push to main ran Proctor. Meanwhile `version` checks the owner and the tag, then a linux job (ubuntu-24.04, no cgo) and a darwin job (macos-26, arm64, cgo) build and check the archives, so the builds don't wait out the Proctor run. `assemble` needs `proctor` as well as both builds: nothing is checksummed, signed or drafted before Proctor passed. `assemble` writes `SHA256SUMS` and renders `install.sh` with `scripts/release-install.sh`, `attest` signs, `draft` drafts. Each job gets only the permissions it uses.
+- `.github/workflows/release.yml` runs on a `v*` tag on main pushed by the owner. Its `checks` job runs no tests: `scripts/require-ci.sh` waits for the CI and Proctor runs that main's push of the tagged commit started (`ci.yml`, `proctor.yml`) and fails unless both passed, Proctor's `verdict` job included, so tag a commit whose push to main ran both. Meanwhile `version` checks the owner, the tag and, for a patch release, that no pull request merged since vX.Y.0 is breaking or unlabelled (`scripts/check-patch-release.sh`), then a linux job (ubuntu-24.04, no cgo) and a darwin job (macos-26, arm64, cgo) build the archives and check them with `scripts/check-archives.sh`, so the builds don't wait out the runs. `assemble` needs `checks` as well as both builds: nothing is checksummed, signed or drafted before CI and Proctor passed. CI's `Release archives` job builds and checks the linux archives the same way on every pull request (`scripts/check-rehearsal.sh`). `assemble` writes `SHA256SUMS` and renders `install.sh` with `scripts/release-install.sh`, `scripts/check-release.sh` checks the whole, `attest` signs, `draft` drafts. Each job gets only the permissions it uses.
 - Both darwin archives are built on the one arm64 runner: with `GOARCH=amd64` the go command passes `-arch x86_64` to clang, and the SDK holds both architectures. That avoids depending on GitHub's Intel macOS images. The amd64 program isn't run in CI; the job checks its architecture with `lipo` and that it links AudioToolbox.
 - `MACOSX_DEPLOYMENT_TARGET=13.0` matches Go's own minimum. Without it a cgo build is marked for the runner's macOS version (`vtool -show-build` shows `minos`), and older Macs refuse it.
 - `scripts/install.sh` is a template: `release-install.sh` replaces its `@VERSION@` and `@SHA256_<OS>_<ARCH>@` lines, and the unrendered script stops. It has no test hook: to try a release locally, serve the folder on 127.0.0.1 and run a copy with the base URL changed and `--proto '=https' --tlsv1.2` dropped, installing into a fresh `T2_INSTALL_DIR`.
-- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and the `claude-review`, `Linked issue`, `Workflow guard`, `Proctor verdict` and `No comments` checks passing on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together.
+- `.github/rulesets/main.json` and `tags.json` are the rulesets applied on GitHub: on main, no deletion or force push, every change through a pull request merged by squash, and every check that a pull request reports passing (`Static checks`, `Go`, `Build (ubuntu-24.04)`, `Cross-builds`, `Release archives`, `Vulnerabilities`, `Linked issue`, `Breaking label`, `Workflow guard`, and `verdict`, which stands for all of `proctor.yml`'s jobs) on a branch that is up to date with main, with no bypass; `v*` tags can be created, moved or deleted only by repository admins. Change them on GitHub and here together. The `Required checks` step fails when a job on pull requests isn't required or a required name has no job.
 
 ## Platform status
 

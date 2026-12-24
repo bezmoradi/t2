@@ -1,2 +1,10 @@
 #!/bin/sh
-exec "$(git rev-parse --show-toplevel)/scripts/check-comments.py"
+top=$(git rev-parse --show-toplevel) || exit 1
+git_folder=$(git rev-parse --absolute-git-dir) || exit 1
+index=$(git rev-parse --path-format=absolute --git-path index) || exit 1
+staged=$(mktemp -d "${TMPDIR:-/tmp}/t2-staged.XXXXXX") || exit 1
+trap 'rm -rf "$staged"' EXIT
+trap 'exit 1' HUP INT TERM
+cd "$top" || exit 1
+git checkout-index --all --prefix="$staged/" || exit 1
+GIT_DIR=$git_folder GIT_WORK_TREE=$staged GIT_INDEX_FILE=$index "$staged/scripts/check-comments.py"

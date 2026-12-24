@@ -1,0 +1,33 @@
+#!/bin/sh
+[ "$(uname -s)" = Darwin ] || exit 0
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
+work=$(mktemp -d "${TMPDIR:-/tmp}/t2-push.XXXXXX") || exit 1
+trap 'git worktree remove --force "$work/tree" 2>/dev/null; rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+check_commit() (
+	for name in $(git rev-parse --local-env-vars); do
+		unset "$name"
+	done
+	cd "$work/tree" || exit 1
+	export CGO_ENABLED=1
+	sh scripts/check-build.sh && go vet ./... && sh scripts/lint.sh go && sh scripts/check-rehearsal.sh
+)
+
+while read -r _ commit _ _; do
+	case $commit in
+	*[!0]*) echo "$commit" ;;
+	esac
+done | sort -u >"$work/commits"
+
+while read -r commit; do
+	echo "pre-push: checking $commit with cgo on this Mac, which no GitHub job does before a release"
+	git worktree add --quiet --detach "$work/tree" "$commit" || exit 1
+	if ! check_commit >"$work/output" 2>&1 </dev/null; then
+		cat "$work/output"
+		echo "pre-push: $commit failed on this Mac, so nothing was pushed"
+		exit 1
+	fi
+	git worktree remove --force "$work/tree" || exit 1
+done <"$work/commits"

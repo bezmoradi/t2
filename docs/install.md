@@ -48,7 +48,7 @@ Where no terminal can answer the question, run `t2 --download-model` once after 
 
 On Linux the engine needs glibc 2.17 or later and `libstdc++`, which desktop distributions have. t2 doesn't run on distributions built on musl, such as Alpine.
 
-Versions up to v1.4.3 transcribed through AssemblyAI and saved an API key in `~/.config/t2/config.json`. t2 no longer reads that file or `ASSEMBLYAI_API_KEY`: delete the file, and revoke the key if nothing else uses it.
+Versions up to v1.4.3 transcribed through AssemblyAI and saved an API key in `~/.config/t2/config.json`. t2 no longer reads that file or `ASSEMBLYAI_API_KEY`: delete the file, and revoke the key if nothing else uses it. Versions 1.0.x also kept usage statistics in `~/.config/t2/metrics`, which you can delete.
 
 ## Install somewhere else
 

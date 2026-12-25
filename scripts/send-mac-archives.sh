@@ -39,6 +39,8 @@ trap 'exit 1' HUP INT TERM
 git worktree add --quiet --detach "$work/tree" "$commit"
 (
 	cd "$work/tree"
+	GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod)
+	export GOTOOLCHAIN
 	scripts/release.sh "$version" "$work/dist" darwin/amd64 darwin/arm64
 	sh scripts/check-archives.sh "$version" "$work/dist" darwin/amd64 darwin/arm64
 )

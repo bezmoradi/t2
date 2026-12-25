@@ -167,15 +167,9 @@ func (d *Daemon) Cleanup() {
 
 	if !d.waitIdle(shutdownWait) {
 		fmt.Println("⚠️  Gave up waiting for a recording that was still being finished")
-		d.printWhereUnfinishedWent()
+		d.recordings.sayWhereUnfinishedSaved()
 	}
 	d.recorder.Stop()
-}
-
-func (d *Daemon) printWhereUnfinishedWent() {
-	if d.recordings.anyUnfinished() {
-		printSavedPath()
-	}
 }
 
 func (d *Daemon) saveHoldInterruptedByShutdown() {
@@ -194,7 +188,7 @@ func (d *Daemon) saveHoldInterruptedByShutdown() {
 
 	fmt.Println("🛑 A recording was in progress")
 	d.recordings.track(rec)
-	printSavedPath()
+	d.recordings.sayWhereSaved(rec)
 }
 
 func (d *Daemon) OnPress() {

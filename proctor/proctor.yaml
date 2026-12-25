@@ -1,7 +1,7 @@
 project: proctor-adopt-t2
 manifest: manifest.yaml
 requires:
-  proctor: "0.25"
+  proctor: "0.28"
 time_limits: { max_call: 60s }
 protected_owners: ["@bezmoradi"]
 environment:
@@ -95,8 +95,8 @@ drivers:
           kind: observe
           targets: [config]
         reset:
-          program: /bin/rm
-          args: [-rf, /home/desk/.config/t2, /home/desk/engine/script, /home/desk/engine/started, /home/desk/engine/finished]
+          program: /bin/sh
+          args: [-c, "t2='^/[^ ]*/t2( -v)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
           kind: act
           targets: [config]
           destructive: true
@@ -126,6 +126,16 @@ drivers:
           args: [-m, "644", /dev/null, /home/desk/.config/t2/last-recording.wav]
           kind: act
           targets: [recording]
+        block-saving:
+          program: /bin/mkdir
+          args: [-p, -m, "700", /home/desk/.config/t2/last-recording.wav]
+          kind: act
+          targets: [recording]
+        limit-file-size:
+          program: /bin/sh
+          args: [-c, "exec prlimit --fsize=150000 --pid \"$(pgrep -o -f '^/[^ ]*/t2( -v)?$')\""]
+          kind: act
+          targets: [daemon]
         recording-state:
           program: /usr/bin/stat
           args: [-c, "%a %s", /home/desk/.config/t2/last-recording.wav]

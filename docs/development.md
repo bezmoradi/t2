@@ -42,7 +42,7 @@ It runs every check a machine can run without GitHub, with the scripts the pipel
 
 | Job | What it checks |
 | --- | --- |
-| `Static checks` | Files, spelling, workflows, scripts, documents, links, secrets in the whole history, comments, and that every check is required. A step for each, which runs even when an earlier one failed |
+| `Static checks` | Files, spelling, workflows, scripts, documents, links, secrets in the whole history, comments, that every check is required, and that no specification depends on the machine's speed. A step for each, which runs even when an earlier one failed |
 | `Go` | Build, `go vet`, `gofmt`, `go mod tidy`, `go fix`, and golangci-lint for linux, darwin and windows |
 | `Build (ubuntu-24.04)` | t2 builds, starts, says the version `internal/version/version.go` sets, and leaves the checkout as it was |
 | `Cross-builds` | Build and `go vet` for linux and darwin on amd64 and arm64, and for windows on amd64, without cgo |
@@ -62,6 +62,45 @@ A pull request that changes the files that define its own checks needs the label
 ### macOS
 
 No check on a pull request uses a Mac, so the macOS code that needs cgo is neither compiled nor linted there. The Git hook below does both before each push from a Mac. Say in the pull request whether it passed, or that nobody ran it.
+
+## The Proctor suite: this machine and the pipeline
+
+To run the suite the way the pipeline does once the owner has approved a pull request, commit your work and run:
+
+```sh
+scripts/proctor-as-ci.sh
+```
+
+`proctor run`, which `scripts/verify.sh` uses, is quicker to repeat and takes uncommitted changes. These differences can make a scenario pass in one place and fail in the other:
+
+| Difference | `proctor run` | `scripts/proctor-as-ci.sh` | The pipeline |
+| --- | --- | --- | --- |
+| Files tested | The working tree | A commit | A commit: the test merge with main |
+| Instances at once | 1 | 4, read from the workflow | 4 |
+| t2 | Built for each instance | Built once, checked by its SHA-256 | The same |
+| Rules | Local | Authoritative, as a rehearsal | Authoritative |
+| Environment scripts | The working tree's | The commit's | Main's until the owner approves the head |
+| Simulators listen on | 127.0.0.1 with Docker Desktop, Docker's bridge on Linux | 127.0.0.1 with Docker Desktop, 0.0.0.0 on Linux | 0.0.0.0 |
+| Processor | This machine's | This machine's | amd64 |
+| Debian packages | From the day Docker first built the image here | The same | From the day of the run |
+
+The last two can't be removed: emulating another processor makes every wait meaningless, and Debian keeps no old package versions to pin. After a failure only the pipeline shows, rebuild the image with `docker build --no-cache -t proctor-adopt-t2-desk:dev proctor/environments`. Tools, paths, host names and https are the same everywhere, since every command runs in the same container.
+
+### Specifications that don't depend on the machine's speed
+
+`sh scripts/lint.sh timing` fails when a scenario:
+
+- presses keys or signals t2 before it said it is ready;
+- checks that nothing happened right after an act, without waiting first for a sign that the moment has passed;
+- looks once, right after an act, at something that takes time.
+
+For the update check, that sign is `[v] update check finished`. When a scenario measures how much speech was recorded, press the keys, wait for `microphone-processes` to say 1, and only then play the sound. To catch a recording saved twice, limit its loud tenths of a second, as SIG-009 does: the sound is 2 s long on every machine, while the hold isn't.
+
+To look for more of these, slow something down in a copy of the repository: lower `--cpus` in `proctor/env/up.sh`, or replace a tool in the Dockerfile with a script that sleeps first. In December 2026:
+
+- **0.4 of a processor instead of 2:** first 67 of 69 scenarios passed, and all 69 after the fixes. DIC-001 played its sound before the microphone was open, and now waits. In SIG-007, PulseAudio itself couldn't play the sound without a gap: that is the test desk's limit, not a fault of t2 or the scenario, and it can happen again.
+- **One such run failed 27 scenarios in a row.** Proctor cleans up before it stops t2, so a scenario that failed during a dictation left a t2 that saved its recording after the cleanup, and every later scenario found the folder. `reset` now stops t2 first.
+- **`xclip` and `pactl` 1.5 s slower:** first 68 of 69 passed, and all 69 after the fixes. UPD-004 signalled t2 before it was ready, and now waits.
 
 ## Claude review
 
@@ -102,7 +141,7 @@ git config core.hooksPath .githooks
 
 ## Versions
 
-Dependabot moves the actions, the Go modules and the test image's base every week, seven days after a release at the earliest. It can't see the versions in `scripts/lint.sh` and `scripts/check-go.sh`, nor `go` in `go.mod`: move those by hand before each release.
+Dependabot moves the actions, the Go modules and the test image's base every three months, seven days after a release at the earliest; when a security fix is urgent, update by hand. It can't see the versions in `scripts/lint.sh` and `scripts/check-go.sh`, nor `go` in `go.mod`: move those by hand before each release.
 
 ## Breaking changes
 
@@ -145,17 +184,28 @@ Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuse
 
 1. Move the versions [Dependabot can't see](#versions) in a pull request of their own.
 2. Set `VERSION` in `internal/version/version.go` to the new version, `vX.Y.Z` with no leading zero in a number, and in the same pull request replace the old version in the Proctor suite: `grep -rn 'vOLD' proctor/` lists the lines (`specs/startup.yaml`, `specs/update-check.yaml` and the release sim `environments/sims/github.yaml`), and the suite fails until each says the new one. Merge that to main. Versions up to v1.3.1 read that line on main for their update check, so they announce the new version from the merge on, before its release exists.
-3. Tag main and push the tag:
+3. On a Mac, build the macOS programs and hand them over:
 
     ```sh
-    git fetch origin && git tag -a vX.Y.Z -m "T2 X.Y.Z" origin/main && git push origin vX.Y.Z
+    scripts/send-mac-archives.sh X.Y.Z
     ```
 
-4. Watch the release workflow, which builds, checks and signs the release and drafts it:
+    It builds main's commit in a temporary folder, checks both archives, runs the program for this Mac, and puts them in a draft release. No GitHub machine builds them, so a release never waits for a free Mac.
+4. Tag that commit and push the tag, with the command the script printed:
+
+    ```sh
+    git tag -a vX.Y.Z -m "T2 X.Y.Z" <commit> && git push origin vX.Y.Z
+    ```
+
+5. Watch the release workflow, which builds the Linux programs, checks and signs everything and finishes the draft:
 
     ```sh
     gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
     ```
 
-5. Check the draft: `gh release view vX.Y.Z` lists the four archives, the NOTICES file, `install.sh` and `SHA256SUMS`.
-6. Publish it: `gh release edit vX.Y.Z --draft=false`, or on the releases page. From then on the one-command install installs it and older versions announce it.
+6. Check the draft: `gh release view vX.Y.Z` lists the four archives, the NOTICES file, `install.sh` and `SHA256SUMS`.
+7. Publish it: `gh release edit vX.Y.Z --draft=false`, or on the releases page. From then on the one-command install installs it and older versions announce it.
+
+If the `darwin` job fails, because the draft doesn't hold the archives or they are from another commit or Go version, run the script again: once the tag exists, it builds the tag's commit. Then run the failed jobs again with `gh run rerun <run> --failed`. The script refuses to change a draft that the workflow has finished, since new archives wouldn't match its checksums. To replace those, delete the draft, run the script, and run the whole run again with `gh run rerun <run>`. Without archives of the tag's own commit, made with the same Go version, the workflow never finishes the draft.
+
+GitHub's signature on the Linux programs proves that GitHub built them from the tag's commit. On the macOS programs it proves only that the release workflow received them from the owner, checked them and put them in the release. The release notes say so.

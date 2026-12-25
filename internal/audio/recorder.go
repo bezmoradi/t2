@@ -68,12 +68,6 @@ func NewRecorder(audioCallback func([]byte)) *Recorder {
 	return &Recorder{send: audioCallback}
 }
 
-func (r *Recorder) IsRecording() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.current != nil
-}
-
 func calculateRMS(samples []int16) float64 {
 	if len(samples) == 0 {
 		return 0

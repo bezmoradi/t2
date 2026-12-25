@@ -63,7 +63,7 @@
       replace: "func (e *Engine) Loading() bool {\n\tif !e.mu.TryLock() {\n\t\treturn true\n\t}\n\te.mu.Unlock()\n\treturn false\n}\n\nfunc (e *Engine) Load() error {"
     - file: internal/app/sink.go
       find: "\tif r == nil {\n\t\treturn\n\t}\n"
-      replace: "\tif r == nil {\n\t\treturn\n\t}\n\tif e, ok := a.engine.(*transcription.Engine); ok && e.Loading() {\n\t\treturn\n\t}\n"
+      replace: "\tif r == nil {\n\t\treturn\n\t}\n\tif a.engine.Loading() {\n\t\treturn\n\t}\n"
 - id: M-13
   title: a hold cancelled 3 s or more in is no longer saved
   killed_by: [CAP-003]
@@ -349,7 +349,7 @@
   killed_by: [CAP-004]
   edits:
     - file: internal/app/sink.go
-      find: "return r.captureEnded || len(r.captured)-r.transcribedBytes > transcription.LongestSegmentBytes"
+      find: "return r.captureEnded || len(r.captured)-r.transcribedBytes > longestBytes"
       replace: "return r.captureEnded"
 - id: M-82
   title: an engine that has exited is never started again
@@ -377,7 +377,7 @@
   killed_by: [SPF-001, SPF-002]
   edits:
     - file: cmd/t2/main.go
-      find: "\t\t\taskToDownload()\n"
+      find: "\t\t\taskToDownload(speech)\n"
       replace: "\t\t\t_ = askToDownload\n"
 - id: M-86
   title: an engine that refuses the model is reported as loaded
@@ -413,7 +413,7 @@
   edits:
     - file: internal/app/daemon.go
       find: "if d.recordings.saveAllBeforeLeaving() {\n\t\tfmt.Println(\"💾"
-      replace: "if d.recordings.anyUnfinished() {\n\t\tfmt.Println(\"💾"
+      replace: "if true {\n\t\tfmt.Println(\"💾"
 - id: M-91
   title: the update notice no longer says that its command won't update the running copy
   killed_by: [UPD-007]
@@ -455,4 +455,67 @@
   edits:
     - file: internal/speechfiles/fetch.go
       find: "if res.StatusCode != http.StatusOK {"
+      replace: "if false {"
+- id: M-97
+  title: a computer without a Neural Engine cuts long dictations into the shorter pieces the Neural Engine needs
+  killed_by: [CAP-004]
+  edits:
+    - file: internal/transcription/segments.go
+      find: "{earliestCutSeconds: 20, latestCutSeconds: 30}"
+      replace: "{earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 2}"
+- id: M-98
+  title: a computer without a Neural Engine is offered the Neural Engine's model
+  killed_by: [SPF-001]
+  edits:
+    - file: internal/speechfiles/pinned.go
+      find: "if transcription.NeuralEngineSupported() {"
+      replace: "if !transcription.NeuralEngineSupported() {"
+- id: M-99
+  title: an engine that answered with a failure is kept for the next dictation
+  killed_by: [ENG-005]
+  edits:
+    - file: internal/transcription/engine.go
+      find: "\t\th.kill()\n\t\te.helper = nil\n\t\treturn \"\", errors.New(reply.Error)\n"
+      replace: "\t\treturn \"\", errors.New(reply.Error)\n"
+- id: M-100
+  title: an engine that gives no result is reported as having heard no words
+  killed_by: [ENG-005]
+  edits:
+    - file: internal/transcription/helper_unix.go
+      find: "return \"\", errors.New(\"the speech engine gave no result\")"
+      replace: "return \"\", nil"
+- id: M-101
+  title: an engine notices that t2 is gone only once its model is loaded
+  killed_by: [ENG-006]
+  edits:
+    - file: internal/transcription/helper_unix.go
+      find: "\tgo func() { ended <- readUntilT2Exits("
+      replace: "\tr, loadErr := load()\n\tload = func() (recognizer, error) { return r, loadErr }\n\tgo func() { ended <- readUntilT2Exits("
+- id: M-105
+  title: a recording saved while quitting or restarting holds the dictation twice
+  killed_by: [SIG-009, WDG-004, SIG-014]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\t\tpcm = append(pcm, rec.audio()...)\n"
+      replace: "\t\tpcm = append(append(pcm, rec.audio()...), rec.audio()...)\n"
+- id: M-104
+  title: a second signal whose save fails doesn't say that an earlier dictation is still saved
+  killed_by: [SIG-014]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\tk.saveLocked(recs...)\n\tk.sayWhereSavedLocked(recs...)\n"
+      replace: "\tif k.saveLocked(recs...) {\n\t\tk.sayWhereSavedLocked(recs...)\n\t}\n"
+- id: M-102
+  title: t2 names the saved file while quitting although nothing could be saved
+  killed_by: [SIG-010, SIG-011, SIG-012]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {"
+      replace: "if len(recs) > 0 {"
+- id: M-103
+  title: t2 doesn't say where a dictation that failed while quitting was saved
+  killed_by: [SIG-013]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {"
       replace: "if false {"

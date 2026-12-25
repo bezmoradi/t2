@@ -19,6 +19,7 @@ type recordingKeeper struct {
 	mu         sync.Mutex
 	held       *recording
 	unfinished []*recording
+	inFile     []*recording
 	leaving    bool
 	sealed     bool
 }
@@ -52,10 +53,22 @@ func (k *recordingKeeper) saveAllBeforeLeaving() (anySaved bool) {
 	return k.saveLocked(k.unfinished...)
 }
 
-func (k *recordingKeeper) anyUnfinished() bool {
+func (k *recordingKeeper) sayWhereSaved(rec *recording) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return len(k.unfinished) > 0
+	k.sayWhereSavedLocked(rec)
+}
+
+func (k *recordingKeeper) sayWhereUnfinishedSaved() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.sayWhereSavedLocked(k.unfinished...)
+}
+
+func (k *recordingKeeper) sayWhereSavedLocked(recs ...*recording) {
+	if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {
+		printSavedPath()
+	}
 }
 
 func (k *recordingKeeper) stayAfterAll() {
@@ -64,7 +77,7 @@ func (k *recordingKeeper) stayAfterAll() {
 	k.leaving = false
 }
 
-func (k *recordingKeeper) saveAllOnTheWayOut() (anySaved bool) {
+func (k *recordingKeeper) saveAllOnTheWayOut() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.leaving = true
@@ -72,9 +85,9 @@ func (k *recordingKeeper) saveAllOnTheWayOut() (anySaved bool) {
 	if k.held != nil && k.held.duration() >= quickPressThreshold {
 		recs = append(recs, k.held)
 	}
-	anySaved = k.saveLocked(recs...)
+	k.saveLocked(recs...)
+	k.sayWhereSavedLocked(recs...)
 	k.sealed = true
-	return anySaved
 }
 
 func (k *recordingKeeper) allowNoMoreChanges() {
@@ -86,14 +99,12 @@ func (k *recordingKeeper) allowNoMoreChanges() {
 func (k *recordingKeeper) failed(rec *recording) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	alreadySaved := k.leaving
-	if !alreadySaved {
+	saveAlreadyTried := k.leaving
+	if !saveAlreadyTried {
 		k.forgetLocked(rec)
-		if !k.saveLocked(rec) {
-			return
-		}
+		k.saveLocked(rec)
 	}
-	printSavedPath()
+	k.sayWhereSavedLocked(rec)
 }
 
 func (k *recordingKeeper) delivered(rec *recording) { k.settle(rec, true) }
@@ -132,6 +143,7 @@ func (k *recordingKeeper) saveLocked(recs ...*recording) (saved bool) {
 		fmt.Printf("   (could not save audio: %v)\n", err)
 		return false
 	}
+	k.inFile = slices.Clone(recs)
 	return true
 }
 
@@ -145,7 +157,9 @@ func (k *recordingKeeper) deleteLocked() {
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		fmt.Printf("   (could not remove the saved recording: %v)\n", err)
+		return
 	}
+	k.inFile = nil
 }
 
 func savedAudioPath() (string, error) {

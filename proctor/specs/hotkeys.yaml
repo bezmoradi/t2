@@ -72,6 +72,15 @@ scenarios:
         expect:
           equal: { $.keys: 7 }
           at_least: { $.duration_ms: 1600, $.audio_ms: 1000 }
+      - id: tap
+        do: desktop.keys
+        with: { keys: [{ wait_ms: 300 }, { down: ctrl+shift }, { wait_ms: 200 }, { up: ctrl+shift }] }
+        expect: { equal: { $.keys: 4 } }
+      - id: hold-passed
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect: { contains: { $.stdout_text: "⚡ Quick press" } }
       - id: transcribed-nothing
         do: desk.run
         with: { command: engine-received }
@@ -117,6 +126,15 @@ scenarios:
         expect:
           equal: { $.keys: 7 }
           at_least: { $.duration_ms: 1600, $.audio_ms: 1000 }
+      - id: tap
+        do: desktop.keys
+        with: { keys: [{ wait_ms: 300 }, { down: ctrl+shift }, { wait_ms: 200 }, { up: ctrl+shift }] }
+        expect: { equal: { $.keys: 4 } }
+      - id: hold-passed
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect: { contains: { $.stdout_text: "⚡ Quick press" } }
       - id: transcribed-nothing
         do: desk.run
         with: { command: engine-received }

@@ -78,6 +78,9 @@ main() {
 
 	system=$(uname -s)
 	machine=$(uname -m)
+	if [ "$system" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+		machine=arm64
+	fi
 	case $system in
 	Linux) os=linux ;;
 	Darwin) os=darwin ;;
@@ -164,7 +167,7 @@ main() {
 	*":$dir:"*) ;;
 	*) echo "$dir isn't on PATH; add it in your shell's profile: export PATH=\"$dir:\$PATH\"" ;;
 	esac
-	echo "Run t2 to start; the first run asks before downloading its speech model, about 675 MB."
+	echo "Run t2 to start; the first run asks before downloading its speech model, about 675 MB, or 464 MB on Apple silicon with macOS 14 or later."
 	echo "To check where this release came from, with a signed-in gh: curl -fsSLO $base/$name.tar.gz && gh attestation verify $name.tar.gz -R $repo --signer-workflow $repo/.github/workflows/release.yml --source-ref refs/tags/v$version"
 }
 

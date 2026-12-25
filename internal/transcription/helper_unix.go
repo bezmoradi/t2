@@ -22,30 +22,32 @@ import (
 const (
 	repliesFD = 3
 
-	featureDimension   = 80
-	maxThreads         = 4
-	fullScale          = 32768
-	shortestAudioBytes = bytesPerSecond / 2
+	featureDimension = 80
+	maxThreads       = 4
+	fullScale        = 32768
+	shortestSamples  = audio.SampleRate / 2
 )
+
+var errNotStartedByT2 = errors.New("the transcription helper is started by t2 itself, with the engine's name and the model's files")
 
 func RunHelper(args []string) error {
 	signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 
-	files, err := filesFromHelperArgs(args)
+	load, err := recognizerLoader(args)
 	if err != nil {
 		return err
 	}
 	replies := json.NewEncoder(os.NewFile(repliesFD, "replies"))
+	pieces := make(chan []byte)
+	ended := make(chan error, 2)
+	go func() { ended <- readUntilT2Exits(os.Stdin, limitsByEngine[args[0]].longestBytes(), pieces) }()
+	go func() { ended <- answerPieces(load, pieces, replies) }()
+	return <-ended
+}
 
-	r, err := loadRecognizer(files)
-	if err != nil {
-		return replies.Encode(helperReply{Error: err.Error()})
-	}
-	if err := replies.Encode(helperReply{}); err != nil {
-		return err
-	}
+func readUntilT2Exits(from io.Reader, longestBytes int, pieces chan<- []byte) error {
 	for {
-		pcm, err := readAudio(os.Stdin)
+		pcm, err := readAudio(from, longestBytes)
 		t2HasExited := errors.Is(err, io.EOF)
 		if t2HasExited {
 			return nil
@@ -53,25 +55,52 @@ func RunHelper(args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := replies.Encode(helperReply{Text: r.transcribe(pcm)}); err != nil {
+		pieces <- pcm
+	}
+}
+
+func answerPieces(load func() (recognizer, error), pieces <-chan []byte, replies *json.Encoder) error {
+	r, err := load()
+	if err != nil {
+		return replies.Encode(helperReply{Error: err.Error()})
+	}
+	if err := replies.Encode(helperReply{}); err != nil {
+		return err
+	}
+	for pcm := range pieces {
+		text, err := r.transcribe(pcm)
+		reply := helperReply{Text: text}
+		if err != nil {
+			reply.Error = err.Error()
+		}
+		if err := replies.Encode(reply); err != nil {
 			return err
 		}
 	}
+	return nil
 }
 
-func filesFromHelperArgs(args []string) (Files, error) {
-	if len(args) != len(Files{}.helperArgs())-1 {
-		return Files{}, errors.New("the transcription helper is started by t2 itself, with the engine's and the model's files")
+type recognizer interface {
+	transcribe(pcm []byte) (string, error)
+}
+
+func recognizerLoader(args []string) (func() (recognizer, error), error) {
+	switch {
+	case len(args) == 2 && args[0] == neuralEngine:
+		return func() (recognizer, error) { return loadNeuralEngine(args[1]) }, nil
+	case len(args) == 6 && args[0] == sherpaOnnx:
+		files := SherpaOnnxFiles{Library: args[1], Encoder: args[2], Decoder: args[3], Joiner: args[4], Tokens: args[5]}
+		return func() (recognizer, error) { return loadSherpaOnnx(files) }, nil
 	}
-	return Files{Library: args[0], Encoder: args[1], Decoder: args[2], Joiner: args[3], Tokens: args[4]}, nil
+	return nil, errNotStartedByT2
 }
 
-func readAudio(from io.Reader) ([]byte, error) {
+func readAudio(from io.Reader, longestBytes int) ([]byte, error) {
 	var size uint32
 	if err := binary.Read(from, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	if size > LongestSegmentBytes {
+	if int(size) > longestBytes {
 		return nil, fmt.Errorf("%d bytes of audio is more than one segment", size)
 	}
 	pcm := make([]byte, size)
@@ -125,7 +154,7 @@ type offlineRecognizerResult struct {
 	text cString
 }
 
-type recognizer struct {
+type sherpaRecognizer struct {
 	handle uintptr
 
 	createStream   func(recognizer uintptr) uintptr
@@ -136,13 +165,13 @@ type recognizer struct {
 	destroyResult  func(result *offlineRecognizerResult)
 }
 
-func loadRecognizer(files Files) (*recognizer, error) {
+func loadSherpaOnnx(files SherpaOnnxFiles) (recognizer, error) {
 	library, err := purego.Dlopen(files.Library, purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return nil, fmt.Errorf("loading %s: %w", files.Library, err)
 	}
 
-	r := &recognizer{}
+	r := &sherpaRecognizer{}
 	var createRecognizer func(*offlineRecognizerConfig) uintptr
 	for name, function := range map[string]any{
 		"SherpaOnnxCreateOfflineRecognizer":        &createRecognizer,
@@ -179,22 +208,25 @@ func loadRecognizer(files Files) (*recognizer, error) {
 	return r, nil
 }
 
-func (r *recognizer) transcribe(pcm []byte) string {
-	samples := floatSamples(pcm)
+func (r *sherpaRecognizer) transcribe(pcm []byte) (string, error) {
+	samples := floatSamples(pcm, shortestSamples)
 	stream := r.createStream(r.handle)
+	if stream == 0 {
+		return "", errors.New("the speech engine took no audio")
+	}
 	defer r.destroyStream(stream)
 	r.acceptWaveform(stream, audio.SampleRate, &samples[0], int32(len(samples)))
 	r.decodeStream(r.handle, stream)
 	result := r.result(stream)
 	if result == nil {
-		return ""
+		return "", errors.New("the speech engine gave no result")
 	}
 	defer r.destroyResult(result)
-	return goString(result.text)
+	return goString(result.text), nil
 }
 
-func floatSamples(pcm []byte) []float32 {
-	samples := make([]float32, max(len(pcm), shortestAudioBytes)/audio.BytesPerSample)
+func floatSamples(pcm []byte, shortest int) []float32 {
+	samples := make([]float32, max(len(pcm)/audio.BytesPerSample, shortest))
 	for i := range len(pcm) / audio.BytesPerSample {
 		samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[i*audio.BytesPerSample:]))) / fullScale
 	}

@@ -111,10 +111,10 @@ jobs:
 
   darwin:
     needs: version
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -123,14 +123,25 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Build the darwin archives with cgo
+      - name: Take the darwin archives the owner's Mac built from the draft release
         env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: scripts/release.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64
+        run: |
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/dist" \
+            --pattern "t2-$VERSION-darwin-amd64.tar.gz" --pattern "t2-$VERSION-darwin-arm64.tar.gz" --pattern "t2-$VERSION-NOTICES.txt"; then
+            echo "::error::The draft release $TAG doesn't hold the darwin archives. Run scripts/send-mac-archives.sh $VERSION on a Mac, then run this run's failed jobs again."
+            exit 1
+          fi
       - name: Check the darwin archives
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64
+        run: |
+          if ! sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64; then
+            echo "::error::Run scripts/send-mac-archives.sh $VERSION on a Mac again, then run this run's failed jobs again."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darwin
@@ -164,7 +175,7 @@ jobs:
         run: |
           notices="t2-$VERSION-NOTICES.txt"
           if ! cmp "$RUNNER_TEMP/linux/$notices" "$RUNNER_TEMP/darwin/$notices"; then
-            echo "::error::The linux and darwin builds wrote different notices."
+            echo "::error::The linux and darwin builds wrote different notices, which name the commit and the Go version. Both jobs passed their own check of that, so run the whole run again, not only its failed jobs."
             exit 1
           fi
           dist="$RUNNER_TEMP/dist"
@@ -220,7 +231,7 @@ jobs:
         with:
           name: dist
           path: ${{ runner.temp }}/dist
-      - name: Create a draft release with the archives and install.sh
+      - name: Finish the draft release with the archives and install.sh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -231,9 +242,13 @@ jobs:
           (cd "$dist" && sha256sum --strict -c SHA256SUMS)
           set --
           case "$VERSION" in *-*) set -- --prerelease ;; esac
+          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ] || {
+            echo "::error::$TAG is already published, so it isn't changed."
+            exit 1
+          }
           fence='```'
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          T2 $VERSION for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. Each archive holds \`t2\`, \`LICENSE\`, \`NOTICES.txt\` and a \`SHA256SUMS\` of its files. The darwin programs are built with cgo for macOS 13 and later; the linux ones without cgo.
+          T2 $VERSION for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. Each archive holds \`t2\`, \`LICENSE\`, \`NOTICES.txt\` and a \`SHA256SUMS\` of its files. The darwin programs are built with cgo for macOS 13 and later, on the maintainer's Mac; the linux ones without cgo, by GitHub.
 
           Install this version into \`~/.local/bin\` (or \`T2_INSTALL_DIR\`), with curl, tar and sha256sum or shasum, and no Go or Xcode:
 
@@ -257,8 +272,9 @@ jobs:
           gh attestation verify t2-\$VERSION-\$OS-\$ARCH.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/v\$VERSION
           ${fence}
 
-          The archives, \`install.sh\`, \`SHA256SUMS\` and the notices carry build provenance signed keylessly with Sigstore by this repository's release workflow for $TAG, from commit $GITHUB_SHA.
+          The archives, \`install.sh\`, \`SHA256SUMS\` and the notices carry build provenance signed keylessly with Sigstore by this repository's release workflow for $TAG, from commit $GITHUB_SHA. For the linux archives it proves that GitHub built them from that commit. For the darwin archives it proves only that the workflow received them from the maintainer, checked them and put them in this release: GitHub didn't build them.
           EOF
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "$@" \
-            --title "T2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
             "$dist"/*.tar.gz "$dist"/*-NOTICES.txt "$dist/SHA256SUMS" "$dist/install.sh"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "$@" \
+            --title "T2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/t2/internal/audio"
 	"github.com/bezmoradi/t2/internal/clipboard"
 	"github.com/bezmoradi/t2/internal/hotkeys"
+	"github.com/bezmoradi/t2/internal/speechfiles"
 	"github.com/bezmoradi/t2/internal/transcription"
 )
 
@@ -30,6 +31,8 @@ const (
 	keysUpTimeout      = hotkeys.MaxHold
 	keysUpPollInterval = 20 * time.Millisecond
 	wedgePollInterval  = 200 * time.Millisecond
+
+	slowLoad = 5 * time.Second
 )
 
 type Daemon struct {
@@ -37,6 +40,7 @@ type Daemon struct {
 	hotkeys  *hotkeys.Manager
 	sink     *audioSink
 	engine   *transcription.Engine
+	model    transcription.Model
 	verbose  bool
 
 	activeHold *recording
@@ -49,10 +53,11 @@ type Daemon struct {
 	listenEnd  chan struct{}
 }
 
-func NewDaemon(files transcription.Files, verbose bool) *Daemon {
-	engine := transcription.NewEngine(files)
+func NewDaemon(model transcription.Model, verbose bool) *Daemon {
+	engine := transcription.NewEngine(model)
 	d := &Daemon{
 		engine:    engine,
+		model:     model,
 		sink:      newAudioSink(engine),
 		verbose:   verbose,
 		listenEnd: make(chan struct{}),
@@ -64,9 +69,25 @@ func NewDaemon(files transcription.Files, verbose bool) *Daemon {
 
 func (d *Daemon) loadEngine() {
 	started := time.Now()
-	if err := d.engine.Load(); err != nil {
-		fmt.Printf("❌ %s\n\n", errText(err))
+	explainWait := time.AfterFunc(slowLoad, func() {
+		if note := d.model.SlowLoadNote(); note != "" {
+			fmt.Printf("⏳ %s\n\n", note)
+		}
+	})
+	err := d.engine.Load()
+	waitWasExplained := !explainWait.Stop() && d.model.SlowLoadNote() != ""
+	if err != nil {
+		fmt.Printf("❌ %s\n", errText(err))
+		folder, err := speechfiles.Folder()
+		if err != nil {
+			fmt.Printf("   Failed to find the speech model's folder: %v\n\n", err)
+			return
+		}
+		fmt.Printf("   If its files are damaged, delete %s and run: %s\n\n", folder, speechfiles.DownloadCommand)
 		return
+	}
+	if waitWasExplained {
+		fmt.Printf("✅ The speech model is ready: hold %s to dictate\n\n", hotkeys.Display)
 	}
 	d.logf("speech model loaded in %v", time.Since(started).Round(time.Millisecond))
 }
@@ -120,9 +141,7 @@ func (d *Daemon) Run() error {
 	case <-cleaned:
 	case <-signals:
 		fmt.Println("🛑 Exiting without waiting")
-		if d.recordings.saveAllOnTheWayOut() {
-			printSavedPath()
-		}
+		d.recordings.saveAllOnTheWayOut()
 	}
 	d.recordings.allowNoMoreChanges()
 
@@ -146,15 +165,9 @@ func (d *Daemon) Cleanup() {
 
 	if !d.waitIdle(shutdownWait) {
 		fmt.Println("⚠️  Gave up waiting for a recording that was still being finished")
-		d.printWhereUnfinishedWent()
+		d.recordings.sayWhereUnfinishedSaved()
 	}
 	d.recorder.Stop()
-}
-
-func (d *Daemon) printWhereUnfinishedWent() {
-	if d.recordings.anyUnfinished() {
-		printSavedPath()
-	}
 }
 
 func (d *Daemon) saveHoldInterruptedByShutdown() {
@@ -173,7 +186,7 @@ func (d *Daemon) saveHoldInterruptedByShutdown() {
 
 	fmt.Println("🛑 A recording was in progress")
 	d.recordings.track(rec)
-	printSavedPath()
+	d.recordings.sayWhereSaved(rec)
 }
 
 func (d *Daemon) OnPress() {

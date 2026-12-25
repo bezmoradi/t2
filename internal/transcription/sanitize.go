@@ -1,25 +1,16 @@
 package transcription
 
-import (
-	"strings"
-	"unicode/utf8"
-)
-
-const maxTextBytes = 64 << 10
+import "strings"
 
 func Sanitize(text string) string {
 	var b strings.Builder
-	b.Grow(min(len(text), maxTextBytes))
+	b.Grow(len(text))
 	for _, r := range text {
 		switch {
 		case isTabOrLineBreak(r):
 			r = ' '
 		case isControlCharacter(r), isBidiOverrideOrIsolate(r):
 			continue
-		}
-		wouldExceedCap := b.Len()+utf8.RuneLen(r) > maxTextBytes
-		if wouldExceedCap {
-			return b.String()
 		}
 		b.WriteRune(r)
 	}

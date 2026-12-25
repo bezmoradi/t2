@@ -423,6 +423,10 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.stdout_text: "⚠️  Gave up waiting for a recording that was still being finished\n" }
           excludes: { $.stdout_text: "Pasted" }
+      - id: said-where
+        do: desk.output
+        on: daemon
+        expect: { contains: { $.stdout_text: "still being finished\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" } }
       - id: saved-in-order
         do: desk.run
         with: { command: saved-loudness }
@@ -660,13 +664,26 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect: { contains: { $.stdout_text: "Daemon Started" } }
-      - id: dictate
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: speak
         do: desktop.keys
         timeout: 30s
-        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        with: { keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
         expect:
-          equal: { $.keys: 3 }
+          equal: { $.keys: 1 }
           at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: dictate
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: term
         do: desk.signal
         on: daemon
@@ -697,14 +714,428 @@ scenarios:
         with: { command: saved-loudness }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_json.loudness: "[L.]*L{8,}[L.]*" }
+          matches: { $.stdout_json.loudness: "[.]*(L[.]*){0,6}L{8}([.]*L){0,7}[.]*" }
           at_least: { $.stdout_json.seconds: 1.2 }
-          at_most: { $.stdout_json.seconds: 2.2 }
+          at_most: { $.stdout_json.seconds: 4 }
       - id: private
         do: files.read
         with: { root: home, path: .config/t2/last-recording.wav }
         expect: { equal: { $.exists: true, $.mode: "0600" } }
     cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-010
+    name: quitting during a hold whose recording can't be saved says only that it wasn't saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: nothing-saved-yet
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: block-saving
+        do: desk.run
+        with: { command: block-saving }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: held-a-second
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 A recording was in progress\n   \\(could not save audio: [^\n]+\\)\n.*" }
+          excludes: { $.stdout_text: "Audio saved" }
+      - id: still-blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+    cleanup:
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-011
+    name: quitting while a dictation that can't be saved then fails to be transcribed says only that it wasn't saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "2500 crash engine lost ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: nothing-saved-yet
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: block-saving
+        do: desk.run
+        with: { command: block-saving }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: transcribing
+        do: desk.run
+        with: { command: engine-received }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 Shutting down\\.\\.\\.\n   \\(could not save audio: [^\n]+\\)\n.*❌ The recording could not be transcribed\n.*" }
+          excludes: { $.stdout_text: "Audio saved" }
+      - id: still-blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-012
+    name: quitting while a dictation that can't be saved never finishes says only that it wasn't saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "60000 say Slow ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: nothing-saved-yet
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: block-saving
+        do: desk.run
+        with: { command: block-saving }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: transcribing
+        do: desk.run
+        with: { command: engine-received }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 25s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 Shutting down\\.\\.\\.\n   \\(could not save audio: [^\n]+\\)\n.*⚠️  Gave up waiting for a recording that was still being finished\n.*" }
+          excludes: { $.stdout_text: "Audio saved" }
+      - id: still-blocked
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "700 [0-9]+\n" }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-013
+    name: quitting while a dictation then fails to be transcribed says where it was saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "2500 crash engine lost ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: transcribing
+        do: desk.run
+        with: { command: engine-received }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 Shutting down\\.\\.\\.\n.*❌ The recording could not be transcribed\n[^\n]*\n   Audio saved to /home/desk/\\.config/t2/last-recording\\.wav \\(kept until the next successful transcription\\)\n.*" }
+          excludes: { $.stdout_text: "could not save audio" }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+  - id: SIG-014
+    name: a second signal whose save fails still says where the earlier dictation is saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "60000 say Slow ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: speak
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 1 }
+          at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: transcribing
+        do: desk.run
+        with: { command: engine-received }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+      - id: press-again
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording-again
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: held-past-the-limit
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 4s, every: 500ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: limit-file-size
+        do: desk.run
+        with: { command: limit-file-size }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: term
+        do: desk.signal
+        on: daemon
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: second-not-saved
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: "(?s).*🛑 A recording was in progress\n   \\(could not save audio: [^\n]+\\)\n.*" }
+      - id: interrupt
+        do: desk.signal
+        on: daemon
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: desk.output
+        on: daemon
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*🛑 Exiting without waiting\n   \\(could not save audio: [^\n]+\\)\n   Audio saved to /home/desk/\\.config/t2/last-recording\\.wav \\(kept until the next successful transcription\\)\n.*" }
+      - id: saved
+        do: desk.run
+        with: { command: saved-loudness }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_json.loudness: "[.]*(L[.]*){0,6}L{8}([.]*L){0,7}[.]*" }
+          at_least: { $.stdout_json.seconds: 1.2 }
+          at_most: { $.stdout_json.seconds: 4.5 }
+    cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }

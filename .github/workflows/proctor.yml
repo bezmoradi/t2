@@ -18,7 +18,7 @@ defaults:
     shell: bash
 
 env:
-  PROCTOR_SERIES: "0.25"
+  PROCTOR_SERIES: "0.28"
   PROCTOR_INSTANCES: "4"
   OWNER: bezmoradi
 
@@ -119,15 +119,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Build t2 for the desk container from the tested commit, as proctor/env/up.sh does
+      - name: Build t2 for the desk container from the tested commit
         id: subject
         run: |
           set -u
           out="$RUNNER_TEMP/t2-program"
           rm -rf "$out"
-          mkdir -p "$out"
-          env -i PATH="$PATH" HOME="$HOME" GOOS=linux GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-mod=readonly \
-            go build -trimpath -o "$out/t2" ./cmd/t2
+          scripts/build-for-proctor.sh "$out/t2" amd64
           sum=$(sha256sum "$out/t2" | cut -d' ' -f1)
           echo "built t2 from $(git rev-parse HEAD) with sha256 $sum"
           echo "digest=$sum" >> "$GITHUB_OUTPUT"

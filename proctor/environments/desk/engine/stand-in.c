@@ -10,6 +10,7 @@
 #define LINE_BYTES 4096
 
 struct stream {
+	int has_no_result;
 	char text[LINE_BYTES];
 };
 
@@ -102,13 +103,16 @@ void SherpaOnnxDecodeOfflineStream(const void *recognizer, struct stream *stream
 		fprintf(stderr, "%s\n", line + text_at);
 		_exit(134);
 	}
+	stream->has_no_result = strcmp(outcome, "nothing") == 0;
 	if (strcmp(outcome, "say") == 0) strcpy(stream->text, line + text_at);
 	unescape_line_breaks(stream->text);
 	append(FINISHED, 1);
 }
 
 const struct result *SherpaOnnxGetOfflineStreamResult(const struct stream *stream) {
-	struct result *result = malloc(sizeof *result);
+	struct result *result;
+	if (stream->has_no_result) return NULL;
+	result = malloc(sizeof *result);
 	result->text = stream->text;
 	return result;
 }

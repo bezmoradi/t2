@@ -1,6 +1,6 @@
 scenarios:
   - id: DIC-001
-    name: one dictation is transcribed once, from the first word, and pasted into a GTK3 entry
+    name: one dictation is transcribed once and pasted into a GTK3 entry
     steps:
       - id: clean-start
         do: desk.run
@@ -34,13 +34,26 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
       - id: dictate
         do: desktop.keys
         timeout: 30s
-        with: { window: entry, keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        with: { window: entry, keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
         expect:
-          equal: { $.keys: 3, $.window: entry }
+          equal: { $.keys: 1, $.window: entry }
           at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reported
         do: desk.output
         on: daemon
@@ -70,6 +83,10 @@ scenarios:
         with: { root: home, path: .config/t2/last-recording.wav }
         expect: { equal: { $.exists: false } }
     cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }

@@ -35,7 +35,16 @@ The script runs on macOS and Linux, on amd64 and arm64, checks the archive's SHA
 t2
 ```
 
-The first run asks before it downloads the speech engine and model, about 675 MB, once. They take about 700 MB on disk, and t2 uses about 0.9 GB of memory while it runs, up to about 1.6 GB after dictations near 30 seconds or longer. Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording.
+The first run asks before it downloads the speech model, once. The same model runs in a different engine depending on the computer, and t2 chooses it:
+
+| Computer | Where the model runs | Download | Memory while t2 runs |
+| --- | --- | --- | --- |
+| Apple silicon, macOS 14 or later | The Neural Engine, through Apple's Core ML | 464 MB | About 0.1 GB, not counting what macOS itself uses for the Neural Engine |
+| Apple silicon on macOS 13, Intel Macs, Linux | The processor, in sherpa-onnx | About 675 MB | About 0.9 GB, up to about 1.6 GB after dictations near 30 seconds or longer |
+
+On the Neural Engine, transcribing doesn't compete with your other programs for the processor, so it stays fast on a busy Mac. [Usage](docs/usage.md#dictating) has the timings.
+
+Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording.
 
 ## Documentation
 
@@ -57,5 +66,5 @@ T2 is licensed under [MIT](LICENSE).
 
 The first run downloads these from their publishers; t2 doesn't ship them:
 
-- The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). t2 uses the [int8 ONNX conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8) made by the sherpa-onnx project.
-- The speech engine is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), licensed under [Apache 2.0](https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE), with [ONNX Runtime](https://github.com/microsoft/onnxruntime), licensed under [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE).
+- The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). On the Neural Engine, t2 uses the [Core ML conversion](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) made by FluidInference, under the same licence; elsewhere, the [int8 ONNX conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8) made by the sherpa-onnx project.
+- Except on the Neural Engine, the speech engine is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), licensed under [Apache 2.0](https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE), with [ONNX Runtime](https://github.com/microsoft/onnxruntime), licensed under [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE).

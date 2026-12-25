@@ -27,48 +27,25 @@ func Folder() (string, error) {
 	return filepath.Join(usr.HomeDir, ".local", "share", "t2"), nil
 }
 
-func Installed() (files transcription.Files, installed bool, err error) {
+func (s Set) Installed() (model transcription.Model, installed bool, err error) {
 	folder, err := Folder()
 	if err != nil {
-		return transcription.Files{}, false, err
+		return transcription.Model{}, false, err
 	}
-	build, supported := engineBuilds[platform()]
-	if !supported {
-		return transcription.Files{}, false, fmt.Errorf("t2 can't transcribe on %s", platform())
-	}
-
-	engine := filepath.Join(folder, engineName)
-	model := filepath.Join(folder, modelName)
-	files = transcription.Files{
-		Library: filepath.Join(engine, build.libraries[0]),
-		Encoder: filepath.Join(model, encoderFile),
-		Decoder: filepath.Join(model, decoderFile),
-		Joiner:  filepath.Join(model, joinerFile),
-		Tokens:  filepath.Join(model, tokensFile),
-	}
-	for _, path := range []string{engine, model} {
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-			return files, false, nil
+	model = s.transcriptionModel(folder)
+	for _, name := range s.folderNames() {
+		if _, err := os.Stat(filepath.Join(folder, name)); errors.Is(err, os.ErrNotExist) {
+			return model, false, nil
 		} else if err != nil {
-			return files, false, err
+			return model, false, err
 		}
 	}
-	return files, true, nil
+	return model, true, nil
 }
 
-func DownloadMB() int64 {
-	return totalBytes() / bytesPerMB
-}
+func (s Set) DownloadMB() int64 { return s.totalBytes() / bytesPerMB }
 
-func totalBytes() int64 {
-	total := engineBuilds[platform()].archive.bytes
-	for _, file := range modelFiles {
-		total += file.bytes
-	}
-	return total
-}
-
-func Download(ctx context.Context, progress io.Writer) error {
+func (s Set) Download(ctx context.Context, progress io.Writer) error {
 	folder, err := Folder()
 	if err != nil {
 		return err
@@ -82,33 +59,41 @@ func Download(ctx context.Context, progress io.Writer) error {
 	}
 	defer os.RemoveAll(staging)
 
-	f := &fetcher{progress: newPercentages(progress, totalBytes())}
-	engine := filepath.Join(staging, engineName)
-	model := filepath.Join(staging, modelName)
-	for _, dir := range []string{engine, model} {
-		if err := os.MkdirAll(dir, privateDirMode); err != nil {
+	f := &fetcher{progress: newPercentages(progress, s.totalBytes())}
+	if s.needsEngine() {
+		if err := s.downloadEngine(ctx, f, staging); err != nil {
+			return err
+		}
+	}
+	for path, file := range s.modelFiles {
+		to := filepath.Join(staging, s.modelName, path)
+		if err := os.MkdirAll(filepath.Dir(to), privateDirMode); err != nil {
+			return err
+		}
+		if err := f.fetch(ctx, download{s.modelBaseURL + path, file.sha256, file.bytes}, to); err != nil {
 			return err
 		}
 	}
 
-	build := engineBuilds[platform()]
-	archive := filepath.Join(staging, "engine.tar.bz2")
-	if err := f.fetch(ctx, build.archive, archive); err != nil {
+	for _, name := range s.folderNames() {
+		if err := replaceFolder(filepath.Join(staging, name), filepath.Join(folder, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s Set) downloadEngine(ctx context.Context, f *fetcher, staging string) error {
+	engineFolder := filepath.Join(staging, engineName)
+	if err := os.MkdirAll(engineFolder, privateDirMode); err != nil {
 		return err
 	}
-	if err := extractLibraries(archive, build.libraries, engine); err != nil {
+	archive := filepath.Join(staging, "engine.tar.bz2")
+	if err := f.fetch(ctx, s.archive, archive); err != nil {
+		return err
+	}
+	if err := extractLibraries(archive, s.libraries, engineFolder); err != nil {
 		return fmt.Errorf("unpacking the speech engine: %w", err)
-	}
-	for name, file := range modelFiles {
-		if err := f.fetch(ctx, file, filepath.Join(model, name)); err != nil {
-			return err
-		}
-	}
-
-	for _, dir := range []string{engine, model} {
-		if err := replaceFolder(dir, filepath.Join(folder, filepath.Base(dir))); err != nil {
-			return err
-		}
 	}
 	return nil
 }

@@ -14,7 +14,9 @@ func NewManager(handler EventHandler) *Manager {
 	return &Manager{handler: handler}
 }
 
-func (s *Manager) Start() error {
+func (s *Manager) Start() error { return Supported() }
+
+func Supported() error {
 	if runtime.GOOS == "darwin" {
 		return errors.New("hotkey detection needs cgo: install the Xcode Command Line Tools (xcode-select --install) and reinstall t2")
 	}

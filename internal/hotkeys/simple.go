@@ -34,6 +34,8 @@ func NewManager(handler EventHandler) *Manager {
 	}
 }
 
+func Supported() error { return nil }
+
 func (s *Manager) Start() error {
 	if err := openKeyboard(); err != nil {
 		return err

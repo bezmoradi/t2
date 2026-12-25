@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/bezmoradi/t2/internal/app"
+	"github.com/bezmoradi/t2/internal/hotkeys"
 	"github.com/bezmoradi/t2/internal/speechfiles"
 	"github.com/bezmoradi/t2/internal/transcription"
 	"github.com/bezmoradi/t2/internal/version"
@@ -38,6 +39,10 @@ func main() {
 	if *showVersion {
 		fmt.Printf("T2 (Talk to Text) %s\n", version.VERSION)
 		return
+	}
+
+	if err := hotkeys.Supported(); err != nil {
+		log.Fatalf("%v", err)
 	}
 
 	instanceLock, err := app.LockInstance()

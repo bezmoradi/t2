@@ -102,7 +102,7 @@ git config core.hooksPath .githooks
 
 ## Versions
 
-Dependabot moves the actions, the Go modules and the test image's base every week, seven days after a release at the earliest. It can't see the versions in `scripts/lint.sh` and `scripts/check-go.sh`, nor `go` in `go.mod`: move those by hand before each release.
+Dependabot moves the actions, the Go modules and the test image's base every three months, seven days after a release at the earliest; when a security fix is urgent, update by hand. It can't see the versions in `scripts/lint.sh` and `scripts/check-go.sh`, nor `go` in `go.mod`: move those by hand before each release.
 
 ## Breaking changes
 

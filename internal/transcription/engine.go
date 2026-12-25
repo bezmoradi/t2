@@ -64,6 +64,8 @@ func (e *Engine) Transcribe(pcm []byte) (string, error) {
 		return "", err
 	}
 	if reply.Error != "" {
+		h.kill()
+		e.helper = nil
 		return "", errors.New(reply.Error)
 	}
 	return strings.TrimSpace(Sanitize(reply.Text)), nil

@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/t2/internal/audio"
 	"github.com/bezmoradi/t2/internal/clipboard"
 	"github.com/bezmoradi/t2/internal/hotkeys"
+	"github.com/bezmoradi/t2/internal/speechfiles"
 	"github.com/bezmoradi/t2/internal/transcription"
 )
 
@@ -72,7 +73,13 @@ func (d *Daemon) loadEngine() {
 		defer time.AfterFunc(slowLoad, func() { fmt.Printf("⏳ %s\n\n", note) }).Stop()
 	}
 	if err := d.engine.Load(); err != nil {
-		fmt.Printf("❌ %s\n\n", errText(err))
+		fmt.Printf("❌ %s\n", errText(err))
+		folder, err := speechfiles.Folder()
+		if err != nil {
+			fmt.Printf("   Failed to find the speech model's folder: %v\n\n", err)
+			return
+		}
+		fmt.Printf("   If its files are damaged, delete %s and run: %s\n\n", folder, speechfiles.DownloadCommand)
 		return
 	}
 	d.logf("speech model loaded in %v", time.Since(started).Round(time.Millisecond))

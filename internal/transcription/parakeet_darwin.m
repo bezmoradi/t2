@@ -2,7 +2,6 @@
 
 #import <CoreML/CoreML.h>
 #import <Foundation/Foundation.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "parakeet_darwin.h"
@@ -88,13 +87,12 @@ static MLMultiArray *t2_output(id<MLFeatureProvider> outputs, NSString *name) {
 static void t2_copy_frame(MLMultiArray *encoded, int frame, MLMultiArray *into) {
 	NSInteger betweenChannels = encoded.strides[1].integerValue;
 	NSInteger betweenFrames = encoded.strides[2].integerValue;
-	NSInteger betweenCopied = into.strides[1].integerValue;
 	[encoded getBytesWithHandler:^(const void *from, NSInteger size) {
 		(void)size;
 		const float *source = (const float *)from + frame * betweenFrames;
 		[into getMutableBytesWithHandler:^(void *to, NSInteger intoSize, NSArray<NSNumber *> *strides) {
 			(void)intoSize;
-			(void)strides;
+			NSInteger betweenCopied = strides[1].integerValue;
 			for (NSInteger channel = 0; channel < kEncoderWidth; channel++) {
 				((float *)to)[channel * betweenCopied] = source[channel * betweenChannels];
 			}
@@ -110,8 +108,10 @@ static void t2_copy_frame(MLMultiArray *encoded, int frame, MLMultiArray *into) 
 	}
 	[audio getMutableBytesWithHandler:^(void *bytes, NSInteger size, NSArray<NSNumber *> *strides) {
 		(void)size;
-		(void)strides;
-		memcpy(bytes, samples, (size_t)count * sizeof(float));
+		NSInteger betweenSamples = strides[1].integerValue;
+		for (NSInteger sample = 0; sample < count; sample++) {
+			((float *)bytes)[sample * betweenSamples] = samples[sample];
+		}
 	}];
 	id<MLFeatureProvider> sound = t2_run(_preprocessor, @{@"audio_signal" : audio, @"audio_length" : length}, error);
 	if (sound == nil) {
@@ -219,10 +219,14 @@ void *t2_parakeet_load(const char *folder, char **error) {
 
 int t2_parakeet_transcribe(void *parakeet, const float *samples, int count,
                            int32_t *tokens, int capacity, char **error) {
+	if (count > kWindowSamples) {
+		*error = strdup("the audio is longer than the speech model takes at once");
+		return -1;
+	}
 	@autoreleasepool {
 		NSError *failure = nil;
 		int found = [(__bridge T2Parakeet *)parakeet transcribe:samples
-		                                                  count:MIN(count, kWindowSamples)
+		                                                  count:count
 		                                                 tokens:tokens
 		                                               capacity:capacity
 		                                                  error:&failure];

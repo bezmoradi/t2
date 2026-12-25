@@ -22,7 +22,7 @@ type segmentLimits struct {
 
 var limitsByEngine = map[string]segmentLimits{
 	sherpaOnnx:   {earliestCutSeconds: 20, latestCutSeconds: 30},
-	neuralEngine: {earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 1},
+	neuralEngine: {earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 2},
 }
 
 func (l segmentLimits) longestBytes() int { return l.latestCutSeconds * bytesPerSecond }

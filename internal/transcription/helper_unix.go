@@ -33,21 +33,21 @@ var errNotStartedByT2 = errors.New("the transcription helper is started by t2 it
 func RunHelper(args []string) error {
 	signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 
-	if len(args) < 2 {
-		return errNotStartedByT2
-	}
-	engine, paths := args[0], args[1:]
-	replies := json.NewEncoder(os.NewFile(repliesFD, "replies"))
-
-	r, err := loadRecognizer(engine, paths)
+	load, err := recognizerLoader(args)
 	if err != nil {
-		return replies.Encode(helperReply{Error: err.Error()})
-	}
-	if err := replies.Encode(helperReply{}); err != nil {
 		return err
 	}
+	replies := json.NewEncoder(os.NewFile(repliesFD, "replies"))
+	pieces := make(chan []byte)
+	ended := make(chan error, 2)
+	go func() { ended <- readUntilT2Exits(os.Stdin, limitsByEngine[args[0]].longestBytes(), pieces) }()
+	go func() { ended <- answerPieces(load, pieces, replies) }()
+	return <-ended
+}
+
+func readUntilT2Exits(from io.Reader, longestBytes int, pieces chan<- []byte) error {
 	for {
-		pcm, err := readAudio(os.Stdin, limitsByEngine[engine].longestBytes())
+		pcm, err := readAudio(from, longestBytes)
 		t2HasExited := errors.Is(err, io.EOF)
 		if t2HasExited {
 			return nil
@@ -55,6 +55,19 @@ func RunHelper(args []string) error {
 		if err != nil {
 			return err
 		}
+		pieces <- pcm
+	}
+}
+
+func answerPieces(load func() (recognizer, error), pieces <-chan []byte, replies *json.Encoder) error {
+	r, err := load()
+	if err != nil {
+		return replies.Encode(helperReply{Error: err.Error()})
+	}
+	if err := replies.Encode(helperReply{}); err != nil {
+		return err
+	}
+	for pcm := range pieces {
 		text, err := r.transcribe(pcm)
 		reply := helperReply{Text: text}
 		if err != nil {
@@ -64,18 +77,20 @@ func RunHelper(args []string) error {
 			return err
 		}
 	}
+	return nil
 }
 
 type recognizer interface {
 	transcribe(pcm []byte) (string, error)
 }
 
-func loadRecognizer(engine string, paths []string) (recognizer, error) {
+func recognizerLoader(args []string) (func() (recognizer, error), error) {
 	switch {
-	case engine == neuralEngine && len(paths) == 1:
-		return loadNeuralEngine(paths[0])
-	case engine == sherpaOnnx && len(paths) == 5:
-		return loadSherpaOnnx(SherpaOnnxFiles{Library: paths[0], Encoder: paths[1], Decoder: paths[2], Joiner: paths[3], Tokens: paths[4]})
+	case len(args) == 2 && args[0] == neuralEngine:
+		return func() (recognizer, error) { return loadNeuralEngine(args[1]) }, nil
+	case len(args) == 6 && args[0] == sherpaOnnx:
+		files := SherpaOnnxFiles{Library: args[1], Encoder: args[2], Decoder: args[3], Joiner: args[4], Tokens: args[5]}
+		return func() (recognizer, error) { return loadSherpaOnnx(files) }, nil
 	}
 	return nil, errNotStartedByT2
 }

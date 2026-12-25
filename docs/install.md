@@ -31,20 +31,20 @@ On Apple silicon with macOS 14 or later, it runs on the Mac's Neural Engine, whi
 ```
 
 - **Download:** 464 MB from Hugging Face for the Neural Engine; otherwise 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
-- **Disk:** in `~/.local/share/t2`, about 465 MB for the Neural Engine, otherwise about 700 MB, plus about 15 MB while downloading.
+- **Disk:** in `~/.local/share/t2`, about 464 MB for the Neural Engine, and about 17 MB that macOS prepares from it in `~/Library/Caches/t2`. Otherwise about 700 MB, plus about 15 MB while downloading.
 - **Memory:** on the Neural Engine, about 0.1 GB while t2 runs, not counting what macOS itself uses for it. Otherwise about 0.9 GB, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
 - **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later starts take under a second. You can dictate meanwhile: the text is pasted once the model is ready.
 - **Network:** none after the download, except the [update check](#update).
 
-`t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the engine and model, delete `~/.local/share/t2`.
+`t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the speech files, delete `~/.local/share/t2`, and on a Mac also `~/Library/Caches/t2`. If a file in there is damaged, delete `~/.local/share/t2` and run `t2 --download-model` again.
 
-Versions up to v1.5.0 used sherpa-onnx on every computer. On Apple silicon with macOS 14 or later, a newer t2 asks to download the Neural Engine's model the first time it runs, and no longer uses the earlier files. Once it works, delete them to free about 700 MB:
+v1.5.0 used sherpa-onnx on every computer. On Apple silicon with macOS 14 or later, a newer t2 asks to download the Neural Engine's model the first time it runs, and no longer uses the earlier files. The same happens when you upgrade such a Mac from macOS 13. Once it works, delete them to free about 700 MB:
 
 ```sh
 rm -r ~/.local/share/t2/sherpa-onnx-2.0.4 ~/.local/share/t2/parakeet-tdt-0.6b-v2-int8
 ```
 
-Where no terminal can answer the question, run `t2 --download-model` once after updating.
+Where no terminal can answer the question, run `t2 --download-model` once after updating t2 or macOS.
 
 On Linux the engine needs glibc 2.17 or later and `libstdc++`, which desktop distributions have. t2 doesn't run on distributions built on musl, such as Alpine.
 

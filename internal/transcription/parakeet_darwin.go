@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"unsafe"
 
@@ -62,17 +61,9 @@ func readVocabulary(path string) (map[int32]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var pieceByID map[string]string
-	if err := json.Unmarshal(content, &pieceByID); err != nil {
+	var vocabulary map[int32]string
+	if err := json.Unmarshal(content, &vocabulary); err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
-	}
-	vocabulary := make(map[int32]string, len(pieceByID))
-	for id, piece := range pieceByID {
-		number, err := strconv.ParseInt(id, 10, 32)
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", path, err)
-		}
-		vocabulary[int32(number)] = piece
 	}
 	return vocabulary, nil
 }

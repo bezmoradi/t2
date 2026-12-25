@@ -60,22 +60,17 @@ func (s Set) Download(ctx context.Context, progress io.Writer) error {
 	defer os.RemoveAll(staging)
 
 	f := &fetcher{progress: newPercentages(progress, s.totalBytes())}
-	for _, name := range s.folderNames() {
-		if err := os.MkdirAll(filepath.Join(staging, name), privateDirMode); err != nil {
-			return err
-		}
-	}
 	if s.needsEngine() {
 		if err := s.downloadEngine(ctx, f, staging); err != nil {
 			return err
 		}
 	}
-	for _, path := range s.modelPaths() {
-		to := filepath.Join(staging, s.modelName, filepath.FromSlash(path))
+	for path, file := range s.modelFiles {
+		to := filepath.Join(staging, s.modelName, path)
 		if err := os.MkdirAll(filepath.Dir(to), privateDirMode); err != nil {
 			return err
 		}
-		if err := f.fetch(ctx, s.modelFiles[path], to); err != nil {
+		if err := f.fetch(ctx, download{s.modelBaseURL + path, file.sha256, file.bytes}, to); err != nil {
 			return err
 		}
 	}
@@ -89,11 +84,15 @@ func (s Set) Download(ctx context.Context, progress io.Writer) error {
 }
 
 func (s Set) downloadEngine(ctx context.Context, f *fetcher, staging string) error {
+	engineFolder := filepath.Join(staging, engineName)
+	if err := os.MkdirAll(engineFolder, privateDirMode); err != nil {
+		return err
+	}
 	archive := filepath.Join(staging, "engine.tar.bz2")
 	if err := f.fetch(ctx, s.archive, archive); err != nil {
 		return err
 	}
-	if err := extractLibraries(archive, s.libraries, filepath.Join(staging, engineName)); err != nil {
+	if err := extractLibraries(archive, s.libraries, engineFolder); err != nil {
 		return fmt.Errorf("unpacking the speech engine: %w", err)
 	}
 	return nil

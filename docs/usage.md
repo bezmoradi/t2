@@ -5,7 +5,7 @@
 Run `t2`, hold Ctrl + Shift, and speak. When you let go, t2 stops recording, transcribes the audio on your computer, and pastes the text into the app you're in.
 
 - Speak English: the model knows no other language.
-- Transcribing takes a fraction of the time you spoke: on a Raspberry Pi 5, about 0.7 seconds for 5 seconds of speech, 1.3 for 10 and 4 for 30; on the Neural Engine of an M1 Mac, about 0.1 seconds for 5 seconds of speech, 0.15 for 10 and 0.4 for 30. A dictation longer than 30 seconds (14 on the Neural Engine) is transcribed in pieces, cut at pauses, while you're still speaking, so you wait only for the last piece.
+- Transcribing takes a fraction of the time you spoke: on a Raspberry Pi 5, about 0.7 seconds for 5 seconds of speech, 1.3 for 10 and 4 for 30; on the Neural Engine of an M1 Mac, about 0.1 seconds for 5 seconds of speech, 0.13 for 10 and 0.4 for 30. A dictation longer than 30 seconds (14 on the Neural Engine) is transcribed in pieces, cut at pauses, while you're still speaking, so you wait only for the last piece.
 - You can start the next dictation straight away. It records from the moment you press, while the previous one is still being transcribed. Results are pasted in the order you spoke them, each once you've let go of the keys.
 - Presses shorter than 0.4 seconds are ignored.
 - Pressing any other key while holding Ctrl + Shift (a shortcut such as Ctrl + Shift + Tab) stops the recording at once, without transcribing it. If you had been talking for 3 seconds or more, the audio is saved, as below.
@@ -39,6 +39,6 @@ When Microsoft's Windows App (the Remote Desktop client) is in front, t2 brings 
 
 ```sh
 t2 --version          # print the version
-t2 --download-model   # download the speech engine and model without asking, then exit
+t2 --download-model   # download the speech model without asking, then exit
 t2 -v                 # run, and print timings for each recording
 ```

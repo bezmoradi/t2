@@ -269,7 +269,7 @@ scenarios:
         do: desk.run
         timeout: 30s
         with: { command: t2-download-model }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "✅ The speech engine and model are already downloaded\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "✅ The speech model is already downloaded\n" } }
       - id: requests
         do: github.received
         with: { after: "${mark}", where: { $.route: engine_archive } }

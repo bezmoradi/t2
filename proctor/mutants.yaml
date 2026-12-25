@@ -462,7 +462,7 @@
   edits:
     - file: internal/transcription/segments.go
       find: "{earliestCutSeconds: 20, latestCutSeconds: 30}"
-      replace: "{earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 1}"
+      replace: "{earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 2}"
 - id: M-98
   title: a computer without a Neural Engine is offered the Neural Engine's model
   killed_by: [SPF-001]
@@ -470,3 +470,24 @@
     - file: internal/speechfiles/pinned.go
       find: "if transcription.NeuralEngineSupported() {"
       replace: "if !transcription.NeuralEngineSupported() {"
+- id: M-99
+  title: an engine that answered with a failure is kept for the next dictation
+  killed_by: [ENG-005]
+  edits:
+    - file: internal/transcription/engine.go
+      find: "\t\th.kill()\n\t\te.helper = nil\n\t\treturn \"\", errors.New(reply.Error)\n"
+      replace: "\t\treturn \"\", errors.New(reply.Error)\n"
+- id: M-100
+  title: an engine that gives no result is reported as having heard no words
+  killed_by: [ENG-005]
+  edits:
+    - file: internal/transcription/helper_unix.go
+      find: "return \"\", errors.New(\"the speech engine gave no result\")"
+      replace: "return \"\", nil"
+- id: M-101
+  title: an engine notices that t2 is gone only once its model is loaded
+  killed_by: [ENG-006]
+  edits:
+    - file: internal/transcription/helper_unix.go
+      find: "\tgo func() { ended <- readUntilT2Exits("
+      replace: "\tr, loadErr := load()\n\tload = func() (recognizer, error) { return r, loadErr }\n\tgo func() { ended <- readUntilT2Exits("

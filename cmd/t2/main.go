@@ -30,7 +30,7 @@ func main() {
 	}
 
 	var (
-		downloadModel = flag.Bool("download-model", false, "Download the speech engine and model without asking, then exit")
+		downloadModel = flag.Bool("download-model", false, "Download the speech model without asking, then exit")
 		showVersion   = flag.Bool("version", false, "Show current version")
 		verbose       = flag.Bool("v", false, "Print per-recording diagnostics (timings, chunks, paste)")
 	)
@@ -60,7 +60,7 @@ func main() {
 		log.Fatalf("Failed to find the speech model: %v", err)
 	}
 	if *downloadModel && installed {
-		fmt.Println("✅ The speech engine and model are already downloaded")
+		fmt.Println("✅ The speech model is already downloaded")
 		return
 	}
 	if !installed {

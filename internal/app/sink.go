@@ -6,16 +6,11 @@ import (
 	"time"
 
 	"github.com/bezmoradi/t2/internal/audio"
+	"github.com/bezmoradi/t2/internal/transcription"
 )
 
-type transcriber interface {
-	Transcribe(pcm []byte) (string, error)
-	LongestSegmentBytes() int
-	NextSegmentBytes(pcm []byte) int
-}
-
 type audioSink struct {
-	engine transcriber
+	engine *transcription.Engine
 
 	mu     sync.Mutex
 	active *recording
@@ -34,7 +29,7 @@ type recording struct {
 	transcriberDone chan struct{}
 }
 
-func newAudioSink(engine transcriber) *audioSink { return &audioSink{engine: engine} }
+func newAudioSink(engine *transcription.Engine) *audioSink { return &audioSink{engine: engine} }
 
 func (a *audioSink) start() *recording {
 	r := &recording{
@@ -123,7 +118,7 @@ func (r *recording) segmentReadyLocked(longestBytes int) bool {
 	return r.captureEnded || len(r.captured)-r.transcribedBytes > longestBytes
 }
 
-func (r *recording) transcribeUntilEnded(engine transcriber) {
+func (r *recording) transcribeUntilEnded(engine *transcription.Engine) {
 	defer close(r.transcriberDone)
 
 	for {

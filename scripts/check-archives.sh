@@ -50,12 +50,17 @@ check_darwin_program() {
 	grep -qx 'macos 13\.0' "$work/facts" || fail "$name/t2 isn't built for macOS 13.0 and later."
 }
 
+notices=$dist/t2-$version-NOTICES.txt
+expected="T2 $version, built from commit $(git rev-parse HEAD) with $(go env GOVERSION)"
+[ "$(head -n 1 "$notices")" = "$expected" ] || fail "The notices start with \"$(head -n 1 "$notices")\", not \"$expected\", so the archives are from another commit or Go version."
+
 this_machine=$(go env GOHOSTOS)/$(go env GOHOSTARCH)
 ran=
 for target in "$@"; do
 	name=t2-$version-$(printf '%s' "$target" | tr / -)
 	tar -xzf "$dist/$name.tar.gz" -C "$work"
 	(cd "$work/$name" && check_sums) || fail "a file in $name.tar.gz differs from its SHA256SUMS."
+	cmp "$work/$name/NOTICES.txt" "$notices" || fail "$name.tar.gz holds other notices than the ones beside it."
 	program=$work/$name/t2
 	[ -x "$program" ] || fail "$name/t2 isn't executable."
 	case $target in

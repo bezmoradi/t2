@@ -137,7 +137,11 @@ jobs:
       - name: Check the darwin archives
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64
+        run: |
+          if ! sh scripts/check-archives.sh "$VERSION" "$RUNNER_TEMP/dist" darwin/amd64 darwin/arm64; then
+            echo "::error::Run scripts/send-mac-archives.sh $VERSION on a Mac again, then run this run's failed jobs again."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: darwin
@@ -171,7 +175,7 @@ jobs:
         run: |
           notices="t2-$VERSION-NOTICES.txt"
           if ! cmp "$RUNNER_TEMP/linux/$notices" "$RUNNER_TEMP/darwin/$notices"; then
-            echo "::error::The linux and darwin builds wrote different notices, which name the commit and the Go version. Run scripts/send-mac-archives.sh $VERSION again, so the Mac builds the tag's commit."
+            echo "::error::The linux and darwin builds wrote different notices, which name the commit and the Go version. Both jobs passed their own check of that, so run the whole run again, not only its failed jobs."
             exit 1
           fi
           dist="$RUNNER_TEMP/dist"

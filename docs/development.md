@@ -206,6 +206,6 @@ Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuse
 6. Check the draft: `gh release view vX.Y.Z` lists the four archives, the NOTICES file, `install.sh` and `SHA256SUMS`.
 7. Publish it: `gh release edit vX.Y.Z --draft=false`, or on the releases page. From then on the one-command install installs it and older versions announce it.
 
-If the `darwin` job says that the draft doesn't hold the archives, or `assemble` says that the notices differ, run the script again: once the tag exists, it builds the tag's commit. Then run the failed jobs again with `gh run rerun <run> --failed`. Without archives of the tag's own commit, made with the same Go version, the workflow never finishes the draft.
+If the `darwin` job fails, because the draft doesn't hold the archives or they are from another commit or Go version, run the script again: once the tag exists, it builds the tag's commit. Then run the failed jobs again with `gh run rerun <run> --failed`. The script refuses to change a draft that the workflow has finished, since new archives wouldn't match its checksums. To replace those, delete the draft, run the script, and run the whole run again with `gh run rerun <run>`. Without archives of the tag's own commit, made with the same Go version, the workflow never finishes the draft.
 
 GitHub's signature on the Linux programs proves that GitHub built them from the tag's commit. On the macOS programs it proves only that the release workflow received them from the owner, checked them and put them in the release. The release notes say so.

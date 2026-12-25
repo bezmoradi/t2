@@ -28,6 +28,10 @@ fi
 draft=$(gh release list --limit 100 --json tagName,isDraft --jq "[.[] | select(.tagName == \"$tag\") | .isDraft] | if length > 1 then \"several\" elif length == 0 then \"none\" else .[0] end")
 [ "$draft" != several ] || fail "there are several releases for $tag; delete the drafts that aren't this one"
 [ "$draft" != false ] || fail "$tag is already published"
+if [ "$draft" = true ]; then
+	finished=$(gh release view "$tag" --json assets --jq '[.assets[].name] | index("SHA256SUMS") != null')
+	[ "$finished" = false ] || fail "the release workflow has finished the draft $tag, and new archives wouldn't match its checksums. Publish it, or delete the draft, send the archives and run the whole release run again"
+fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/t2-mac-archives.XXXXXX")
 trap 'git worktree remove --force "$work/tree" 2>/dev/null || true; rm -rf "$work"' EXIT
@@ -48,5 +52,5 @@ echo "send-mac-archives: the draft $tag holds the darwin archives of $commit"
 if [ -z "$(git ls-remote origin "refs/tags/$tag")" ]; then
 	echo "Next: git tag -a $tag -m \"T2 $version\" $commit && git push origin $tag"
 else
-	echo "Next: run the failed jobs of $tag's release run again"
+	echo "Next: run the failed jobs of $tag's release run again, or the whole run if you deleted a finished draft"
 fi

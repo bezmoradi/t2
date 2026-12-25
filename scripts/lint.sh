@@ -130,6 +130,16 @@ required_checks() {
 	python3 scripts/check-required.py "$work/workflows" .github/rulesets/main.json
 }
 
+spec_timing() {
+	mkdir "$work/specs" || exit 2
+	list_files 'proctor/specs/*.yaml'
+	tr '\0' '\n' <"$work/listed" >"$work/names"
+	while IFS= read -r spec; do
+		in_container "$yq" -o=json 'explode(.)' "$spec" >"$work/specs/${spec##*/}.json" </dev/null || die "yq can't read $spec"
+	done <"$work/names"
+	python3 scripts/check-spec-timing.py "$work/specs"
+}
+
 case ${1:-} in
 tests) no_tests ;;
 spelling) spelling ;;
@@ -157,9 +167,10 @@ links)
 	;;
 secrets) secrets ;;
 required) required_checks ;;
+timing) spec_timing ;;
 go) go_code ;;
 *)
-	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|python|markdown|links|secrets|required|go" >&2
+	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|python|markdown|links|secrets|required|timing|go" >&2
 	exit 2
 	;;
 esac

@@ -491,3 +491,17 @@
     - file: internal/transcription/helper_unix.go
       find: "\tgo func() { ended <- readUntilT2Exits("
       replace: "\tr, loadErr := load()\n\tload = func() (recognizer, error) { return r, loadErr }\n\tgo func() { ended <- readUntilT2Exits("
+- id: M-102
+  title: t2 names the saved file while quitting although nothing could be saved
+  killed_by: [SIG-010, SIG-011, SIG-012]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {"
+      replace: "if len(recs) > 0 {"
+- id: M-103
+  title: t2 doesn't say where a dictation that failed while quitting was saved
+  killed_by: [SIG-013]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {"
+      replace: "if false {"

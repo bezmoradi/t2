@@ -73,7 +73,11 @@ func main() {
 		return
 	}
 
-	go version.NotifyIfOutdated(os.Stdout)
+	go func() {
+		if checked := version.NotifyIfOutdated(os.Stdout); checked && *verbose {
+			fmt.Println("   [v] update check finished")
+		}
+	}()
 
 	if err := app.NewDaemon(model, *verbose).Run(); err != nil {
 		log.Fatalf("Daemon error: %v", err)

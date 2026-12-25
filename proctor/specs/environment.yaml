@@ -238,13 +238,26 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           contains: { $.stdout_text: "🎤 T2 - Voice-to-Text Daemon Started\n📋 Hold Ctrl+Shift to record, release to transcribe & paste\n⌨️  Reading the keys through the X server (X11)\n⚠️  xdotool not found, so transcripts are copied but not pasted: install xdotool, or press Ctrl+V yourself\n🛑 Press Ctrl+C to exit\n" }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
       - id: dictate
         do: desktop.keys
         timeout: 30s
-        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        with: { keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
         expect:
-          equal: { $.keys: 3 }
+          equal: { $.keys: 1 }
           at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reported
         do: desk.output
         on: daemon
@@ -275,6 +288,10 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.stdout_text: "🛑 Shutting down..." }
     cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }
@@ -442,13 +459,26 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
       - id: dictate
         do: desktop.keys
         timeout: 30s
-        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        with: { keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
         expect:
-          equal: { $.keys: 3 }
+          equal: { $.keys: 1 }
           at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reported
         do: desk.output
         on: daemon
@@ -479,6 +509,10 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.stdout_text: "🛑 Shutting down..." }
     cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }

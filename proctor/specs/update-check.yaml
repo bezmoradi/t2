@@ -70,6 +70,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 200ms }
         expect: { equal: { $.count: 1, "$.entries[0].fault": true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: not-announced
         do: desk.output
         on: daemon
@@ -153,6 +163,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true, "$.entries[0].status": 500 } }
+      - id: ready-error-status
+        do: desk.output
+        on: error_status
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-error-status
+        do: desk.output
+        on: error_status
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-error-status
         do: desk.output
         on: error_status
@@ -182,6 +202,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 2, $.unmatched: 0, "$.entries[1].fault": true, "$.entries[1].status": 200 } }
+      - id: ready-prerelease
+        do: desk.output
+        on: prerelease
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-prerelease
+        do: desk.output
+        on: prerelease
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-prerelease
         do: desk.output
         on: prerelease
@@ -211,6 +241,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 3, $.unmatched: 0, "$.entries[2].fault": true, "$.entries[2].status": 200 } }
+      - id: ready-prerelease-tag
+        do: desk.output
+        on: prerelease_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-prerelease-tag
+        do: desk.output
+        on: prerelease_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-prerelease-tag
         do: desk.output
         on: prerelease_tag
@@ -240,6 +280,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 4, $.unmatched: 0, "$.entries[3].fault": true, "$.entries[3].status": 200 } }
+      - id: ready-short-tag
+        do: desk.output
+        on: short_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-short-tag
+        do: desk.output
+        on: short_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-short-tag
         do: desk.output
         on: short_tag
@@ -269,6 +319,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 5, $.unmatched: 0, "$.entries[4].fault": true, "$.entries[4].status": 200 } }
+      - id: ready-escape-tag
+        do: desk.output
+        on: escape_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-escape-tag
+        do: desk.output
+        on: escape_tag
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-escape-tag
         do: desk.output
         on: escape_tag
@@ -298,6 +358,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 6, $.unmatched: 0, "$.entries[5].fault": true, "$.entries[5].status": 200 } }
+      - id: ready-same-version
+        do: desk.output
+        on: same_version
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-same-version
+        do: desk.output
+        on: same_version
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-same-version
         do: desk.output
         on: same_version
@@ -327,6 +397,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 7, $.unmatched: 0, "$.entries[6].fault": true, "$.entries[6].status": 200 } }
+      - id: ready-older-version
+        do: desk.output
+        on: older_version
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished-older-version
+        do: desk.output
+        on: older_version
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: quiet-older-version
         do: desk.output
         on: older_version
@@ -377,6 +457,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: latest_release } }
         eventually: { within: 10s, every: 100ms }
         expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: check-finished
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "[v] update check finished\n" } }
       - id: not-announced
         do: desk.output
         on: daemon

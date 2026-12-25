@@ -63,7 +63,7 @@
       replace: "func (e *Engine) Loading() bool {\n\tif !e.mu.TryLock() {\n\t\treturn true\n\t}\n\te.mu.Unlock()\n\treturn false\n}\n\nfunc (e *Engine) Load() error {"
     - file: internal/app/sink.go
       find: "\tif r == nil {\n\t\treturn\n\t}\n"
-      replace: "\tif r == nil {\n\t\treturn\n\t}\n\tif e, ok := a.engine.(*transcription.Engine); ok && e.Loading() {\n\t\treturn\n\t}\n"
+      replace: "\tif r == nil {\n\t\treturn\n\t}\n\tif a.engine.Loading() {\n\t\treturn\n\t}\n"
 - id: M-13
   title: a hold cancelled 3 s or more in is no longer saved
   killed_by: [CAP-003]
@@ -413,7 +413,7 @@
   edits:
     - file: internal/app/daemon.go
       find: "if d.recordings.saveAllBeforeLeaving() {\n\t\tfmt.Println(\"💾"
-      replace: "if d.recordings.anyUnfinished() {\n\t\tfmt.Println(\"💾"
+      replace: "if true {\n\t\tfmt.Println(\"💾"
 - id: M-91
   title: the update notice no longer says that its command won't update the running copy
   killed_by: [UPD-007]
@@ -491,6 +491,13 @@
     - file: internal/transcription/helper_unix.go
       find: "\tgo func() { ended <- readUntilT2Exits("
       replace: "\tr, loadErr := load()\n\tload = func() (recognizer, error) { return r, loadErr }\n\tgo func() { ended <- readUntilT2Exits("
+- id: M-104
+  title: a second signal whose save fails doesn't say that an earlier dictation is still saved
+  killed_by: [SIG-014]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\tk.saveLocked(recs...)\n\tk.sayWhereSavedLocked(recs...)\n"
+      replace: "\tif k.saveLocked(recs...) {\n\t\tk.sayWhereSavedLocked(recs...)\n\t}\n"
 - id: M-102
   title: t2 names the saved file while quitting although nothing could be saved
   killed_by: [SIG-010, SIG-011, SIG-012]

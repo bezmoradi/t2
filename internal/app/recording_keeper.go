@@ -77,7 +77,7 @@ func (k *recordingKeeper) stayAfterAll() {
 	k.leaving = false
 }
 
-func (k *recordingKeeper) saveAllOnTheWayOut() (anySaved bool) {
+func (k *recordingKeeper) saveAllOnTheWayOut() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.leaving = true
@@ -85,9 +85,9 @@ func (k *recordingKeeper) saveAllOnTheWayOut() (anySaved bool) {
 	if k.held != nil && k.held.duration() >= quickPressThreshold {
 		recs = append(recs, k.held)
 	}
-	anySaved = k.saveLocked(recs...)
+	k.saveLocked(recs...)
+	k.sayWhereSavedLocked(recs...)
 	k.sealed = true
-	return anySaved
 }
 
 func (k *recordingKeeper) allowNoMoreChanges() {

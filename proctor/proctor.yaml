@@ -131,6 +131,11 @@ drivers:
           args: [-p, -m, "700", /home/desk/.config/t2/last-recording.wav]
           kind: act
           targets: [recording]
+        limit-file-size:
+          program: /bin/sh
+          args: [-c, "exec prlimit --fsize=150000 --pid \"$(pgrep -o -f '^/[^ ]*/t2( -v)?$')\""]
+          kind: act
+          targets: [daemon]
         recording-state:
           program: /usr/bin/stat
           args: [-c, "%a %s", /home/desk/.config/t2/last-recording.wav]

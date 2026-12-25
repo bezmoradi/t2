@@ -141,9 +141,7 @@ func (d *Daemon) Run() error {
 	case <-cleaned:
 	case <-signals:
 		fmt.Println("🛑 Exiting without waiting")
-		if d.recordings.saveAllOnTheWayOut() {
-			printSavedPath()
-		}
+		d.recordings.saveAllOnTheWayOut()
 	}
 	d.recordings.allowNoMoreChanges()
 

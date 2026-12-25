@@ -196,12 +196,15 @@ func loadSherpaOnnx(files SherpaOnnxFiles) (recognizer, error) {
 func (r *sherpaRecognizer) transcribe(pcm []byte) (string, error) {
 	samples := floatSamples(pcm, shortestSamples)
 	stream := r.createStream(r.handle)
+	if stream == 0 {
+		return "", errors.New("the speech engine took no audio")
+	}
 	defer r.destroyStream(stream)
 	r.acceptWaveform(stream, audio.SampleRate, &samples[0], int32(len(samples)))
 	r.decodeStream(r.handle, stream)
 	result := r.result(stream)
 	if result == nil {
-		return "", nil
+		return "", errors.New("the speech engine gave no result")
 	}
 	defer r.destroyResult(result)
 	return goString(result.text), nil

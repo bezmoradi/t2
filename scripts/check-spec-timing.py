@@ -8,7 +8,6 @@ KEY_COMMANDS = {"hold-keys", "release-keys", "hold-right-ctrl-shift", "release-r
 READS_OF_T2 = {"desk.output", "desktop.text", "desktop.clipboard", "files.read"}
 COMMANDS_READING_T2 = {"engine-received", "microphone-processes", "recording-state", "saved-loudness"}
 NOTHING = (0, False, "")
-STILL_RUNNING = "$.exited"
 WINDOWS = ("eventually", "consistently", "never")
 
 
@@ -45,7 +44,7 @@ def expects_nothing(step):
     if "never" in step:
         return True
     expected = step.get("expect") or {}
-    absent = any(value in NOTHING and path != STILL_RUNNING for path, value in (expected.get("equal") or {}).items())
+    absent = any(value in NOTHING for value in (expected.get("equal") or {}).values())
     return "consistently" in step and (absent or bool(expected.get("excludes")))
 
 

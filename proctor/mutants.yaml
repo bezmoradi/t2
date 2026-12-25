@@ -491,6 +491,13 @@
     - file: internal/transcription/helper_unix.go
       find: "\tgo func() { ended <- readUntilT2Exits("
       replace: "\tr, loadErr := load()\n\tload = func() (recognizer, error) { return r, loadErr }\n\tgo func() { ended <- readUntilT2Exits("
+- id: M-105
+  title: a recording saved while quitting or restarting holds the dictation twice
+  killed_by: [SIG-009, WDG-004, SIG-014]
+  edits:
+    - file: internal/app/recording_keeper.go
+      find: "\t\tpcm = append(pcm, rec.audio()...)\n"
+      replace: "\t\tpcm = append(append(pcm, rec.audio()...), rec.audio()...)\n"
 - id: M-104
   title: a second signal whose save fails doesn't say that an earlier dictation is still saved
   killed_by: [SIG-014]

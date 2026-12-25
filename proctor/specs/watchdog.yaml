@@ -312,7 +312,7 @@ scenarios:
         with: { command: saved-loudness }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_json.loudness: "[L.]*L{8,}[L.]*" }
+          matches: { $.stdout_json.loudness: "[.]*(L[.]*){0,6}L{8}([.]*L){0,7}[.]*" }
           at_least: { $.stdout_json.seconds: 1.2 }
           at_most: { $.stdout_json.seconds: 4 }
       - id: private

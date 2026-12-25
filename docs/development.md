@@ -94,7 +94,7 @@ The last two can't be removed: emulating another processor makes every wait mean
 - checks that nothing happened right after an act, without waiting first for a sign that the moment has passed;
 - looks once, right after an act, at something that takes time.
 
-For the update check, that sign is `[v] update check finished`. When a scenario measures how much speech was recorded, press the keys, wait for `microphone-processes` to say 1, and only then play the sound.
+For the update check, that sign is `[v] update check finished`. When a scenario measures how much speech was recorded, press the keys, wait for `microphone-processes` to say 1, and only then play the sound. To catch a recording saved twice, limit its loud tenths of a second, as SIG-009 does: the sound is 2 s long on every machine, while the hold isn't.
 
 To look for more of these, slow something down in a copy of the repository: lower `--cpus` in `proctor/env/up.sh`, or replace a tool in the Dockerfile with a script that sleeps first. In December 2026:
 

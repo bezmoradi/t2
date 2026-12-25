@@ -7,6 +7,8 @@ READY_SIGNS = ("Daemon Started", "X11 isn't used")
 KEY_COMMANDS = {"hold-keys", "release-keys", "hold-right-ctrl-shift", "release-right-ctrl-shift"}
 READS_OF_T2 = {"desk.output", "desktop.text", "desktop.clipboard", "files.read"}
 COMMANDS_READING_T2 = {"engine-received", "microphone-processes", "recording-state", "saved-loudness"}
+NOTHING = (0, False, "")
+STILL_RUNNING = "$.exited"
 WINDOWS = ("eventually", "consistently", "never")
 
 
@@ -42,8 +44,9 @@ def holds_ready_sign(step):
 def expects_nothing(step):
     if "never" in step:
         return True
-    equal = (step.get("expect") or {}).get("equal") or {}
-    return "consistently" in step and any(value == 0 and value is not False for value in equal.values())
+    expected = step.get("expect") or {}
+    absent = any(value in NOTHING and path != STILL_RUNNING for path, value in (expected.get("equal") or {}).items())
+    return "consistently" in step and (absent or bool(expected.get("excludes")))
 
 
 def problems_in(scenario):

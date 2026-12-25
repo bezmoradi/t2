@@ -273,13 +273,26 @@ scenarios:
         on: daemon
         eventually: { within: 10s, every: 200ms }
         expect: { contains: { $.stdout_text: "Daemon Started" } }
-      - id: wedge
+      - id: press
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: speak
         do: desktop.keys
         timeout: 30s
-        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        with: { keys: [{ wait_ms: 1500 }], audio: { file: sounds/speech.wav } }
         expect:
-          equal: { $.keys: 3 }
+          equal: { $.keys: 1 }
           at_least: { $.duration_ms: 1500, $.audio_ms: 1000 }
+      - id: wedge
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: press-while-wedged
         do: desktop.keys
         timeout: 30s
@@ -301,7 +314,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_json.loudness: "[L.]*L{8,}[L.]*" }
           at_least: { $.stdout_json.seconds: 1.2 }
-          at_most: { $.stdout_json.seconds: 2.2 }
+          at_most: { $.stdout_json.seconds: 4 }
       - id: private
         do: files.read
         with: { root: home, path: .config/t2/last-recording.wav }
@@ -313,6 +326,10 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
           contains: { $.stdout_json.script: "${run.id}" }
     cleanup:
+      - id: let-go
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }

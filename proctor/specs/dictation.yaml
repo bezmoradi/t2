@@ -1,6 +1,6 @@
 scenarios:
   - id: DIC-001
-    name: one dictation is transcribed once, from the first word, and pasted into a GTK3 entry
+    name: one dictation is transcribed once and pasted into a GTK3 entry
     steps:
       - id: clean-start
         do: desk.run

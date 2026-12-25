@@ -47,7 +47,9 @@ else
 fi
 commit=$(git rev-parse HEAD)
 echo "proctor-as-ci: $commit against origin/main, $instances instances"
+report=$(mktemp "${TMPDIR:-/tmp}/t2-proctor-report.XXXXXX")
+echo "proctor-as-ci: the report is $report; proctor report show SCENARIO $report shows one scenario's steps"
 PROCTOR_NO_UPDATE_CHECK=1 proctor run --authoritative --rehearse --base origin/main --approved-head "$commit" \
 	--config proctor/proctor.yaml --no-progress --instances "$instances" \
 	--environment-var "T2_PROCTOR_PROGRAM=$program" --environment-var "T2_PROCTOR_PROGRAM_SHA256=${sum%% *}" \
-	--environment-var "T2_PROCTOR_SIM_BIND=$bind"
+	--environment-var "T2_PROCTOR_SIM_BIND=$bind" --report "$report"

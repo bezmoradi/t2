@@ -78,6 +78,9 @@ main() {
 
 	system=$(uname -s)
 	machine=$(uname -m)
+	if [ "$system" = Darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+		machine=arm64
+	fi
 	case $system in
 	Linux) os=linux ;;
 	Darwin) os=darwin ;;

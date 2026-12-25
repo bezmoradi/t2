@@ -69,10 +69,14 @@ func NewDaemon(model transcription.Model, verbose bool) *Daemon {
 
 func (d *Daemon) loadEngine() {
 	started := time.Now()
-	if note := d.model.SlowLoadNote(); note != "" {
-		defer time.AfterFunc(slowLoad, func() { fmt.Printf("⏳ %s\n\n", note) }).Stop()
-	}
-	if err := d.engine.Load(); err != nil {
+	explainWait := time.AfterFunc(slowLoad, func() {
+		if note := d.model.SlowLoadNote(); note != "" {
+			fmt.Printf("⏳ %s\n\n", note)
+		}
+	})
+	err := d.engine.Load()
+	waitWasExplained := !explainWait.Stop() && d.model.SlowLoadNote() != ""
+	if err != nil {
 		fmt.Printf("❌ %s\n", errText(err))
 		folder, err := speechfiles.Folder()
 		if err != nil {
@@ -81,6 +85,9 @@ func (d *Daemon) loadEngine() {
 		}
 		fmt.Printf("   If its files are damaged, delete %s and run: %s\n\n", folder, speechfiles.DownloadCommand)
 		return
+	}
+	if waitWasExplained {
+		fmt.Printf("✅ The speech model is ready: hold %s to dictate\n\n", hotkeys.Display)
 	}
 	d.logf("speech model loaded in %v", time.Since(started).Round(time.Millisecond))
 }

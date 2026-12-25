@@ -35,7 +35,7 @@ func NeuralEngineModel(folder string) Model {
 		engine:       neuralEngine,
 		paths:        []string{folder},
 		loadTimeout:  10 * time.Minute,
-		slowLoadNote: "macOS is preparing the speech model, which can take a minute or two the first time and after a macOS update. You can dictate now: the text is pasted once it's ready.",
+		slowLoadNote: "macOS is preparing the speech model, which can take a minute or two the first time and after a macOS update. Wait for the line that says it's ready: anything you dictate before then is pasted only at that point.",
 	}
 }
 

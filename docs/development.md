@@ -98,8 +98,9 @@ For the update check, that sign is `[v] update check finished`. When a scenario 
 
 To look for more of these, slow something down in a copy of the repository: lower `--cpus` in `proctor/env/up.sh`, or replace a tool in the Dockerfile with a script that sleeps first. In December 2026:
 
-- **0.4 of a processor instead of 2:** 67 of 69 scenarios passed. DIC-001 played its sound before the microphone was open, and now waits. In SIG-007, PulseAudio itself couldn't play the sound without a gap: that is the test desk's limit, not a fault of t2 or the scenario.
-- **`xclip` and `pactl` 1.5 s slower:** 68 of 69 passed. UPD-004 signalled t2 before it was ready, and now waits.
+- **0.4 of a processor instead of 2:** first 67 of 69 scenarios passed, and all 69 after the fixes. DIC-001 played its sound before the microphone was open, and now waits. In SIG-007, PulseAudio itself couldn't play the sound without a gap: that is the test desk's limit, not a fault of t2 or the scenario, and it can happen again.
+- **One such run failed 27 scenarios in a row.** Proctor cleans up before it stops t2, so a scenario that failed during a dictation left a t2 that saved its recording after the cleanup, and every later scenario found the folder. `reset` now stops t2 first.
+- **`xclip` and `pactl` 1.5 s slower:** first 68 of 69 passed, and all 69 after the fixes. UPD-004 signalled t2 before it was ready, and now waits.
 
 ## Claude review
 

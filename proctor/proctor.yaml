@@ -95,8 +95,8 @@ drivers:
           kind: observe
           targets: [config]
         reset:
-          program: /bin/rm
-          args: [-rf, /home/desk/.config/t2, /home/desk/engine/script, /home/desk/engine/started, /home/desk/engine/finished]
+          program: /bin/sh
+          args: [-c, "t2='^/[^ ]*/t2( -v)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
           kind: act
           targets: [config]
           destructive: true

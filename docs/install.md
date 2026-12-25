@@ -66,7 +66,7 @@ To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` 
 
 ## Check the script first
 
-Download the script and verify that this repository's release workflow built it, with a signed-in [`gh`](https://cli.github.com):
+Download the script and verify that this repository's release workflow made it, with a signed-in [`gh`](https://cli.github.com):
 
 ```sh
 curl -fsSLO https://github.com/bezmoradi/t2/releases/latest/download/install.sh
@@ -76,7 +76,7 @@ sh install.sh
 
 ## macOS
 
-The release builds run on macOS 13 Ventura or later and need nothing else installed.
+The release builds run on macOS 13 Ventura or later and need nothing else installed. The maintainer builds them on their own Mac, and the release workflow checks and signs them, so that signature doesn't prove that GitHub built them. To avoid relying on that, [build from source](development.md#build-from-source).
 
 ## Linux
 

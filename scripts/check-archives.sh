@@ -2,12 +2,13 @@
 set -eu
 usage() {
 	echo "usage: scripts/check-archives.sh VERSION DIST TARGET..." >&2
-	echo "  checks the archives scripts/release.sh VERSION DIST TARGET... built; the TARGETs share one system and hold this machine's" >&2
+	echo "  checks the archives scripts/release.sh VERSION DIST TARGET... built; the TARGETs share one system, and hold this machine's unless they are a Mac's and this isn't one" >&2
 	exit 2
 }
 [ $# -ge 3 ] || usage
 version=$1
 dist=$(cd "$2" && pwd)
+cd "$(dirname -- "$0")/.."
 shift 2
 work=$(mktemp -d "${TMPDIR:-/tmp}/t2-archives.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -43,11 +44,10 @@ check_darwin_program() {
 	amd64) machine=x86_64 ;;
 	arm64) machine=arm64 ;;
 	esac
-	[ "$(lipo -archs "$1")" = "$machine" ] || fail "$name/t2 isn't an $machine program."
-	otool -L "$1" >"$work/libraries"
-	grep -q 'AudioToolbox\.framework' "$work/libraries" || fail "$name/t2 doesn't link AudioToolbox, so it was built without cgo."
-	vtool -show-build "$1" >"$work/platform"
-	grep -Eqx ' *minos 13\.0' "$work/platform" || fail "$name/t2 isn't built for macOS 13.0 and later."
+	python3 scripts/macho-facts.py "$1" >"$work/facts" || fail "$name/t2 isn't a whole Mac program."
+	grep -qx "machine $machine" "$work/facts" || fail "$name/t2 isn't an $machine program."
+	grep -q '^library .*/AudioToolbox\.framework/' "$work/facts" || fail "$name/t2 doesn't link AudioToolbox, so it was built without cgo."
+	grep -qx 'macos 13\.0' "$work/facts" || fail "$name/t2 isn't built for macOS 13.0 and later."
 }
 
 this_machine=$(go env GOHOSTOS)/$(go env GOHOSTARCH)
@@ -70,4 +70,7 @@ for target in "$@"; do
 	fi
 	echo "$name.tar.gz holds a sound $target program."
 done
-[ -n "$ran" ] || fail "none of $* is for this machine, $this_machine, so no program was run."
+case $this_machine:$* in
+linux/*:darwin/*) echo "No Mac program can run on $this_machine: scripts/send-mac-archives.sh ran the one for its Mac before it sent them." ;;
+*) [ -n "$ran" ] || fail "none of $* is for this machine, $this_machine, so no program was run." ;;
+esac

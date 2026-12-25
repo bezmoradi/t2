@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/bezmoradi/t2/internal/audio"
-	"github.com/bezmoradi/t2/internal/transcription"
 )
 
 type transcriber interface {
 	Transcribe(pcm []byte) (string, error)
+	LongestSegmentBytes() int
+	NextSegmentBytes(pcm []byte) int
 }
 
 type audioSink struct {
@@ -118,8 +119,8 @@ func (r *recording) endedLocked() bool {
 	return r.abandoned || r.err != nil || allTranscribed
 }
 
-func (r *recording) segmentReadyLocked() bool {
-	return r.captureEnded || len(r.captured)-r.transcribedBytes > transcription.LongestSegmentBytes
+func (r *recording) segmentReadyLocked(longestBytes int) bool {
+	return r.captureEnded || len(r.captured)-r.transcribedBytes > longestBytes
 }
 
 func (r *recording) transcribeUntilEnded(engine transcriber) {
@@ -127,7 +128,7 @@ func (r *recording) transcribeUntilEnded(engine transcriber) {
 
 	for {
 		r.mu.Lock()
-		for !r.endedLocked() && !r.segmentReadyLocked() {
+		for !r.endedLocked() && !r.segmentReadyLocked(engine.LongestSegmentBytes()) {
 			r.mu.Unlock()
 			<-r.wakeTranscriber
 			r.mu.Lock()
@@ -137,7 +138,7 @@ func (r *recording) transcribeUntilEnded(engine transcriber) {
 			return
 		}
 		waiting := r.captured[r.transcribedBytes:]
-		segment := waiting[:transcription.NextSegmentBytes(waiting)]
+		segment := waiting[:engine.NextSegmentBytes(waiting)]
 		r.mu.Unlock()
 
 		text, err := engine.Transcribe(segment)

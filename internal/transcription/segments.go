@@ -10,20 +10,29 @@ import (
 const (
 	bytesPerSecond = audio.SampleRate * audio.BytesPerSample
 
-	earliestCutSeconds = 20
-	latestCutSeconds   = 30
-
 	pauseWindowBytes = bytesPerSecond / 5
 	pauseStepBytes   = bytesPerSecond / 50
-
-	LongestSegmentBytes = latestCutSeconds * bytesPerSecond
 )
 
-func NextSegmentBytes(pcm []byte) int {
-	if len(pcm) <= LongestSegmentBytes {
+type segmentLimits struct {
+	earliestCutSeconds  int
+	latestCutSeconds    int
+	shortestRestSeconds int
+}
+
+var limitsByEngine = map[string]segmentLimits{
+	sherpaOnnx:   {earliestCutSeconds: 20, latestCutSeconds: 30},
+	neuralEngine: {earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 1},
+}
+
+func (l segmentLimits) longestBytes() int { return l.latestCutSeconds * bytesPerSecond }
+
+func (l segmentLimits) nextBytes(pcm []byte) int {
+	if len(pcm) <= l.longestBytes() {
 		return len(pcm)
 	}
-	return quietestPoint(pcm, earliestCutSeconds*bytesPerSecond, LongestSegmentBytes)
+	latest := min(l.longestBytes(), len(pcm)-l.shortestRestSeconds*bytesPerSecond)
+	return quietestPoint(pcm, l.earliestCutSeconds*bytesPerSecond, latest)
 }
 
 func quietestPoint(pcm []byte, from, to int) int {

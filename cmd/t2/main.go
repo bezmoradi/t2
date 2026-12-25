@@ -46,7 +46,11 @@ func main() {
 	}
 	defer instanceLock.Close()
 
-	files, installed, err := speechfiles.Installed()
+	speech, err := speechfiles.ForThisComputer()
+	if err != nil {
+		log.Fatalf("%v", err)
+	}
+	model, installed, err := speech.Installed()
 	if err != nil {
 		log.Fatalf("Failed to find the speech model: %v", err)
 	}
@@ -56,9 +60,9 @@ func main() {
 	}
 	if !installed {
 		if !*downloadModel {
-			askToDownload()
+			askToDownload(speech)
 		}
-		download()
+		download(speech)
 	}
 	if *downloadModel {
 		return
@@ -66,14 +70,14 @@ func main() {
 
 	go version.NotifyIfOutdated(os.Stdout)
 
-	if err := app.NewDaemon(files, *verbose).Run(); err != nil {
+	if err := app.NewDaemon(model, *verbose).Run(); err != nil {
 		log.Fatalf("Daemon error: %v", err)
 	}
 }
 
-func askToDownload() {
+func askToDownload(speech speechfiles.Set) {
 	fmt.Println("🎧 t2 transcribes on this computer, with no account, no key and no cost.")
-	fmt.Printf("   It needs its speech engine (sherpa-onnx) and model (NVIDIA Parakeet TDT 0.6B v2, English only): a single download of %d MB.\n", speechfiles.DownloadMB())
+	fmt.Printf("   It needs its %s: a single download of %d MB.\n", speech.Description, speech.DownloadMB())
 
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		log.Fatalf("The speech model isn't downloaded yet, and there is no terminal to ask on. Run: %s", speechfiles.DownloadCommand)
@@ -87,16 +91,16 @@ func askToDownload() {
 	}
 }
 
-func download() {
+func download(speech speechfiles.Set) {
 	folder, err := speechfiles.Folder()
 	if err != nil {
 		log.Fatalf("Failed to find your home folder: %v", err)
 	}
-	fmt.Printf("⬇️  Downloading %d MB into %s\n", speechfiles.DownloadMB(), folder)
+	fmt.Printf("⬇️  Downloading %d MB into %s\n", speech.DownloadMB(), folder)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = speechfiles.Download(ctx, os.Stdout)
+	err = speech.Download(ctx, os.Stdout)
 	if errors.Is(err, context.Canceled) {
 		log.Fatal("The download was stopped, and the unfinished files were deleted.")
 	}

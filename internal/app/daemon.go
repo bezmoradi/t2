@@ -30,6 +30,8 @@ const (
 	keysUpTimeout      = hotkeys.MaxHold
 	keysUpPollInterval = 20 * time.Millisecond
 	wedgePollInterval  = 200 * time.Millisecond
+
+	slowLoad = 5 * time.Second
 )
 
 type Daemon struct {
@@ -37,6 +39,7 @@ type Daemon struct {
 	hotkeys  *hotkeys.Manager
 	sink     *audioSink
 	engine   *transcription.Engine
+	model    transcription.Model
 	verbose  bool
 
 	activeHold *recording
@@ -49,10 +52,11 @@ type Daemon struct {
 	listenEnd  chan struct{}
 }
 
-func NewDaemon(files transcription.Files, verbose bool) *Daemon {
-	engine := transcription.NewEngine(files)
+func NewDaemon(model transcription.Model, verbose bool) *Daemon {
+	engine := transcription.NewEngine(model)
 	d := &Daemon{
 		engine:    engine,
+		model:     model,
 		sink:      newAudioSink(engine),
 		verbose:   verbose,
 		listenEnd: make(chan struct{}),
@@ -64,6 +68,9 @@ func NewDaemon(files transcription.Files, verbose bool) *Daemon {
 
 func (d *Daemon) loadEngine() {
 	started := time.Now()
+	if note := d.model.SlowLoadNote(); note != "" {
+		defer time.AfterFunc(slowLoad, func() { fmt.Printf("⏳ %s\n\n", note) }).Stop()
+	}
 	if err := d.engine.Load(); err != nil {
 		fmt.Printf("❌ %s\n\n", errText(err))
 		return

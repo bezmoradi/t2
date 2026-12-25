@@ -2,7 +2,7 @@
 
 Guidance for Claude Code in this repository. User-facing setup and behaviour are in README.md and `docs/` (install, usage, development); this file covers what the code doesn't make obvious.
 
-T2 (Talk to Text) is a Go CLI daemon: hold Ctrl+Shift to record, release to have it transcribed on the same computer (NVIDIA Parakeet TDT 0.6B v2, English only, in sherpa-onnx), and the text is pasted into the focused app. It runs on macOS (cgo) and Linux (no cgo).
+T2 (Talk to Text) is a Go CLI daemon: hold Ctrl+Shift to record, release to have it transcribed on the same computer (NVIDIA Parakeet TDT 0.6B v2, English only, on the Neural Engine of an Apple silicon Mac with macOS 14 or later, and in sherpa-onnx everywhere else), and the text is pasted into the focused app. It runs on macOS (cgo) and Linux (no cgo).
 
 ## Commands
 
@@ -37,9 +37,9 @@ Linux can be run end to end in Docker (`golang:1.27-bookworm`):
 
 ## Constraints
 
-- **No comments in the code, ever.** That covers every file git tracks except Markdown: no doc comments, no docstrings, no inline comments, no commented-out code, no lint or type suppression (`//nolint`, `# shellcheck`, `# type: ignore`, a `#pragma` that turns a warning off), and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are lines the toolchain reads: `//go:build` in Go and C files, `//go:embed`, `// indirect` in `go.mod`, the `#cgo` and `#include` lines of a cgo preamble directly above `import "C"`, and a script's `#!` line. `scripts/check-comments.py` enforces this on the staged files in the `.githooks/pre-commit` hook and in CI (the `No comments` step of `Static checks`), and fails on a file type it doesn't know: teach it to read the new type, never to skip it. Ask the owner before code needs `//export`. C code goes in `.c` and `.h` files (`aq_darwin.c`, `keys_darwin.c`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
+- **No comments in the code, ever.** That covers every file git tracks except Markdown: no doc comments, no docstrings, no inline comments, no commented-out code, no lint or type suppression (`//nolint`, `# shellcheck`, `# type: ignore`, a `#pragma` that turns a warning off), and no version comment after a pinned action's SHA. A comment drifts from the code it describes, so the code is the only source of truth. Make names, named constants, types and small functions say what a comment would have said. The only exceptions are lines the toolchain reads: `//go:build` in Go and C files, `//go:embed`, `// indirect` in `go.mod`, the `#cgo` and `#include` lines of a cgo preamble directly above `import "C"`, and a script's `#!` line. `scripts/check-comments.py` enforces this on the staged files in the `.githooks/pre-commit` hook and in CI (the `No comments` step of `Static checks`), and fails on a file type it doesn't know: teach it to read the new type, never to skip it. Ask the owner before code needs `//export`. C and Objective-C code goes in `.c`, `.m` and `.h` files (`aq_darwin.c`, `keys_darwin.c`, `parakeet_darwin.m`), never in the preamble. A constraint the code can't express goes in this file, not in a comment.
 - **Nothing the user says leaves the computer.** There is no cloud service and no fallback to one. The only requests t2 makes are the update check and the one download, which it asks for first.
-- **The speech engine and model** are pinned in `internal/speechfiles/pinned.go`: versions, URLs, sizes and SHA-256 sums. They are never in the binary, the repository or the release archives. A download goes to `.unfinished-download` beside its final place, each file is checked before it's used, and the folders are renamed into place last, so a folder that exists is complete. To move to another version, change `engineName` or `modelName` too, or an older folder is taken for the new one.
+- **The speech engine and model** are pinned in `internal/speechfiles/pinned.go`: versions, URLs, sizes and SHA-256 sums. They are never in the binary, the repository or the release archives. A download goes to `.unfinished-download` beside its final place, each file is checked before it's used, and the folders are renamed into place last, so a folder that exists is complete. To move to another version, change `engineName`, `modelName` or `neuralModelName` too, or an older folder is taken for the new one.
 - **The model is CC BY 4.0**, so the README credits NVIDIA, links the licence and says which conversion t2 uses. Keep that when changing models.
 - **Text from the speech engine** (transcripts, error messages) goes through `transcription.Sanitize` (or the daemon's `errText`) before it's printed or pasted, because it can contain terminal control characters. The update check's response is capped at 1 MiB. The update check prints a tag only once it parses as `vMAJOR.MINOR.PATCH`.
 - **The paste keystroke, or the typing on Wayland, is sent once and never retried.** osascript and the Linux tools can report a failure after the keys were delivered, and a second paste corrupts what the user is typing. The text stays on the clipboard either way.
@@ -54,6 +54,7 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 | --- | --- | --- |
 | `internal/audio` | AudioQueue (`aq_darwin.c`), afplay beeps | One `parecord --raw` process per recording (PulseAudio, or PipeWire through pipewire-pulse); generated tones through `pacat` |
 | `internal/hotkeys` | CoreGraphics key state (`keys_darwin.c`) | The X server's key map through xgb when `DISPLAY` is set and `WAYLAND_DISPLAY` isn't (`x11_linux.go`); otherwise EVIOCGKEY on every `/dev/input` keyboard (`evdev_linux.go`) |
+| `internal/transcription` | Core ML on the Neural Engine (`parakeet_darwin.m`) on arm64 with macOS 14 or later, otherwise sherpa-onnx | sherpa-onnx |
 | `internal/clipboard` | pbcopy + osascript Cmd+V | xclip/xsel + xdotool Ctrl+V on X11; on Wayland, wl-copy, then wtype types the text |
 
 ## Architecture
@@ -102,12 +103,17 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 
 **Transcription (`internal/transcription`).**
 
-- t2 runs itself as a child, `t2 transcription-helper <library> <model files>`, which loads `libsherpa-onnx-c-api` with purego and keeps the model loaded. A crash in the native library ends the child, not t2: the recording is saved, and the next one starts a new child. The first load takes about 3 s on a Pi 5, and starts as soon as t2 does.
+- `speechfiles.ForThisComputer` chooses the engine, and with it the files to download: the Neural Engine when `NeuralEngineSupported` says so, otherwise sherpa-onnx. There is no fallback from one to the other.
+- t2 runs itself as a child, `t2 transcription-helper <engine> <files>`, which keeps the model loaded: in Core ML, or in `libsherpa-onnx-c-api`, loaded with purego. A crash in the native library ends the child, not t2: the recording is saved, and the next one starts a new child. The first load takes about 3 s on a Pi 5, and starts as soon as t2 does.
 - Audio goes to the child on stdin (a 32-bit length, then PCM), and JSON replies come back on file descriptor 3, because the library may print to stdout. When t2 exits, however it exits, stdin ends and so does the child. The child ignores SIGINT, SIGTERM and SIGHUP: Ctrl+C reaches the whole process group, and shutdown still has recordings to transcribe.
+- On the Neural Engine (`parakeet_darwin.m`), measured on an M1 against sherpa-onnx on the processor: 0.13 s instead of 0.96 s for 10 s of speech, and with 8 busy processes sherpa-onnx took 2.9 s. On 76 LibriSpeech clips the two made 74 and 77 errors in 3,647 words. Metal, through parakeet.cpp, took 0.6 s, and 3.6 s while the GPU was busy.
+- The Core ML encoder takes exactly 15 s of audio, so pieces are cut at 14 s there and 30 s in sherpa-onnx (`limitsByEngine`). Joining overlapping windows instead, as FluidAudio does, lost the last words of some dictations. At least 1 s is left after a cut, because the model invents words such as "Okay." for a fraction of a word.
+- Only the encoder runs on the Neural Engine. The other three models are small and run on the processor.
+- macOS compiles the encoder for the Neural Engine on the first load, 43 s on an M1 and 75 s on a busy one, and keeps the result per model folder, so loading gets 10 minutes there and t2 says why it waits after 5 s.
 - sherpa-onnx's own programs don't fit: `sherpa-onnx-offline` loads the model for every run and reads only regular files, and `sherpa-onnx-offline-websocket-server` listens on every network interface. parakeet.cpp has suitable programs, with Metal, but its macOS builds need macOS 14.
 - `offlineRecognizerConfig` mirrors the start of sherpa-onnx 2.0.4's C struct, and the rest is zeroes, which mean the defaults. When moving to another version, compare the offsets with its `c-api.h` (`offsetof` in a small C program): a wrong one crashes the child.
-- Audio shorter than 0.5 s is padded with silence, because the engine crashes on almost none.
-- Every wait has a limit: 2 minutes to load and 2 minutes a piece, after which the child is killed and the recording saved.
+- Audio shorter than 0.5 s, or 1 s on the Neural Engine, is padded with silence, because sherpa-onnx crashes on almost none.
+- Every wait has a limit: 2 minutes to load (10 on the Neural Engine) and 2 minutes a piece, after which the child is killed and the recording saved.
 
 **Startup checks.** `Daemon.Run` collects `audio.Limitation()` and `clipboard.Limitation()` before starting the hotkey, and prints them even when that start fails, so a machine missing several things learns all of them in one run. On Linux, `audio.Limitation` asks `pactl` for the sources and warns when there is no microphone (only `.monitor` sources), when the default source is a monitor, or when the sound server can't be reached. Each `pactl` gets 2 s through `boundedtool`, since one that never exits, even killed, once kept t2 from starting; its output buffers aren't read after a timeout, because the process may still write to them. `parecord` records a monitor without complaint, so without this check a machine with no microphone recorded what it was playing.
 
@@ -135,6 +141,6 @@ Files are split by build constraint. `*_darwin.go` (cgo where needed) and `*_lin
 
 ## Platform status
 
-- **macOS:** supported.
+- **macOS:** supported. The Neural Engine was used on an M1 only.
 - **Linux:** X11, and Wayland with the `input` group. Tested in Docker (Xvfb, a uinput keyboard, a PulseAudio null sink, a headless Sway; one live dictation pasted on X11), and on a Raspberry Pi 5 with labwc over SSH: a uinput keyboard and a null-sink microphone, with live dictations typed into GTK3 apps. Not yet used with a physical keyboard and microphone.
 - **Windows:** stubs only.

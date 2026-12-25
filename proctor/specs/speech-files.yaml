@@ -36,7 +36,9 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 1 }
           matches: { $.stdout_text: "(?s).*NVIDIA Parakeet TDT 0\\.6B v2, English only.*a single download of 67[0-9] MB\\.\n" }
-          contains: { $.stderr_text: "The speech model isn't downloaded yet, and there is no terminal to ask on. Run: t2 --download-model\n" }
+          contains:
+            $.stderr_text: "The speech model isn't downloaded yet, and there is no terminal to ask on. Run: t2 --download-model\n"
+            $.stdout_text: "   It needs its speech engine (sherpa-onnx) and model (NVIDIA Parakeet TDT 0.6B v2, English only): a single download of "
       - id: requests
         do: github.received
         with: { after: "${mark}", where: { $.route: engine_archive } }

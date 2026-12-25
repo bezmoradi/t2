@@ -349,7 +349,7 @@
   killed_by: [CAP-004]
   edits:
     - file: internal/app/sink.go
-      find: "return r.captureEnded || len(r.captured)-r.transcribedBytes > transcription.LongestSegmentBytes"
+      find: "return r.captureEnded || len(r.captured)-r.transcribedBytes > longestBytes"
       replace: "return r.captureEnded"
 - id: M-82
   title: an engine that has exited is never started again
@@ -377,7 +377,7 @@
   killed_by: [SPF-001, SPF-002]
   edits:
     - file: cmd/t2/main.go
-      find: "\t\t\taskToDownload()\n"
+      find: "\t\t\taskToDownload(speech)\n"
       replace: "\t\t\t_ = askToDownload\n"
 - id: M-86
   title: an engine that refuses the model is reported as loaded
@@ -456,3 +456,17 @@
     - file: internal/speechfiles/fetch.go
       find: "if res.StatusCode != http.StatusOK {"
       replace: "if false {"
+- id: M-97
+  title: a computer without a Neural Engine cuts long dictations into the shorter pieces the Neural Engine needs
+  killed_by: [CAP-004]
+  edits:
+    - file: internal/transcription/segments.go
+      find: "{earliestCutSeconds: 20, latestCutSeconds: 30}"
+      replace: "{earliestCutSeconds: 8, latestCutSeconds: 14, shortestRestSeconds: 1}"
+- id: M-98
+  title: a computer without a Neural Engine is offered the Neural Engine's model
+  killed_by: [SPF-001]
+  edits:
+    - file: internal/speechfiles/pinned.go
+      find: "if transcription.NeuralEngineSupported() {"
+      replace: "if !transcription.NeuralEngineSupported() {"

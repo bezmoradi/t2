@@ -16,7 +16,7 @@ The script:
 
 ## The speech model
 
-t2 transcribes on your computer, with NVIDIA's Parakeet TDT 0.6B v2 model (English only) running in the sherpa-onnx engine. The first run shows the size and asks before downloading them:
+t2 transcribes on your computer, with NVIDIA's Parakeet TDT 0.6B v2 model (English only). The first run shows the size and asks before downloading. On Linux, Intel Macs and macOS 13, the model runs on the processor, in the sherpa-onnx engine:
 
 ```text
 🎧 t2 transcribes on this computer, with no account, no key and no cost.
@@ -24,12 +24,27 @@ t2 transcribes on your computer, with NVIDIA's Parakeet TDT 0.6B v2 model (Engli
    Download it now? (y/n):
 ```
 
-- **Download:** 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
-- **Disk:** about 700 MB in `~/.local/share/t2`. While downloading, t2 needs about 15 MB more.
-- **Memory:** about 0.9 GB while t2 runs, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
+On Apple silicon with macOS 14 or later, it runs on the Mac's Neural Engine, which needs no separate engine:
+
+```text
+   It needs its speech model (NVIDIA Parakeet TDT 0.6B v2, English only, for the Neural Engine): a single download of 464 MB.
+```
+
+- **Download:** 464 MB from Hugging Face for the Neural Engine; otherwise 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
+- **Disk:** in `~/.local/share/t2`, about 465 MB for the Neural Engine, otherwise about 700 MB, plus about 15 MB while downloading.
+- **Memory:** on the Neural Engine, about 0.1 GB while t2 runs, not counting what macOS itself uses for it. Otherwise about 0.9 GB, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
+- **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later starts take under a second. You can dictate meanwhile: the text is pasted once the model is ready.
 - **Network:** none after the download, except the [update check](#update).
 
 `t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the engine and model, delete `~/.local/share/t2`.
+
+Versions up to v1.5.0 used sherpa-onnx on every computer. On Apple silicon with macOS 14 or later, a newer t2 asks to download the Neural Engine's model the first time it runs, and no longer uses the earlier files. Once it works, delete them to free about 700 MB:
+
+```sh
+rm -r ~/.local/share/t2/sherpa-onnx-2.0.4 ~/.local/share/t2/parakeet-tdt-0.6b-v2-int8
+```
+
+Where no terminal can answer the question, run `t2 --download-model` once after updating.
 
 On Linux the engine needs glibc 2.17 or later and `libstdc++`, which desktop distributions have. t2 doesn't run on distributions built on musl, such as Alpine.
 

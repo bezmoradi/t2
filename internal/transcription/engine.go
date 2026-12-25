@@ -17,23 +17,10 @@ import (
 const (
 	HelperCommand = "transcription-helper"
 
-	loadTimeout       = 2 * time.Minute
 	transcribeTimeout = 2 * time.Minute
 
 	stderrTailBytes = 512
 )
-
-type Files struct {
-	Library string
-	Encoder string
-	Decoder string
-	Joiner  string
-	Tokens  string
-}
-
-func (f Files) helperArgs() []string {
-	return []string{HelperCommand, f.Library, f.Encoder, f.Decoder, f.Joiner, f.Tokens}
-}
 
 type helperReply struct {
 	Text  string `json:"text"`
@@ -41,13 +28,20 @@ type helperReply struct {
 }
 
 type Engine struct {
-	files Files
+	model  Model
+	limits segmentLimits
 
 	mu     sync.Mutex
 	helper *helper
 }
 
-func NewEngine(files Files) *Engine { return &Engine{files: files} }
+func NewEngine(model Model) *Engine {
+	return &Engine{model: model, limits: limitsByEngine[model.engine]}
+}
+
+func (e *Engine) LongestSegmentBytes() int { return e.limits.longestBytes() }
+
+func (e *Engine) NextSegmentBytes(pcm []byte) int { return e.limits.nextBytes(pcm) }
 
 func (e *Engine) Load() error {
 	e.mu.Lock()
@@ -79,11 +73,11 @@ func (e *Engine) loadedHelper() (*helper, error) {
 	if e.helper != nil && !e.helper.hasExited() {
 		return e.helper, nil
 	}
-	h, err := startHelper(e.files)
+	h, err := startHelper(e.model)
 	if err != nil {
 		return nil, err
 	}
-	loaded, err := h.reply(loadTimeout)
+	loaded, err := h.reply(e.model.loadTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("the speech engine did not start: %w", err)
 	}
@@ -103,13 +97,13 @@ type helper struct {
 	stderr  stderrTail
 }
 
-func startHelper(files Files) (*helper, error) {
+func startHelper(model Model) (*helper, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("finding t2's own program: %w", err)
 	}
 	h := &helper{
-		cmd:     exec.Command(self, files.helperArgs()...),
+		cmd:     exec.Command(self, model.helperArgs()...),
 		replies: make(chan helperReply, 1),
 		exited:  make(chan struct{}),
 	}

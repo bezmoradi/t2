@@ -714,7 +714,7 @@ scenarios:
         with: { command: saved-loudness }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_json.loudness: "[.]*(L[.]*){0,6}L{8}([.]*L){0,7}[.]*" }
+          matches: { $.stdout_json.loudness: "[.]*(L[.]*){12,23}" }
           at_least: { $.stdout_json.seconds: 1.2 }
           at_most: { $.stdout_json.seconds: 4 }
       - id: private
@@ -1128,7 +1128,7 @@ scenarios:
         with: { command: saved-loudness }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_json.loudness: "[.]*(L[.]*){0,6}L{8}([.]*L){0,7}[.]*" }
+          matches: { $.stdout_json.loudness: "[.]*(L[.]*){12,23}" }
           at_least: { $.stdout_json.seconds: 1.2 }
           at_most: { $.stdout_json.seconds: 4.5 }
     cleanup:

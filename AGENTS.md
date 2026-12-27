@@ -3,7 +3,7 @@
 Instructions for every coding agent and contributor, whatever tool they use. User-facing setup and behaviour are in README.md and `docs/` (install, usage, development); these files cover what the code doesn't make obvious. This page holds what applies everywhere; read the page for a folder before you change something in it.
 
 | Before you change | Read |
-|---|---|
+| --- | --- |
 | the daemon, audio, hotkeys, clipboard or transcription, or to run t2 in Docker by hand | [internal/AGENTS.md](internal/AGENTS.md) |
 | the end-to-end suite | [proctor/AGENTS.md](proctor/AGENTS.md) |
 | a workflow or a ruleset, or before you open a pull request | [.github/AGENTS.md](.github/AGENTS.md) |

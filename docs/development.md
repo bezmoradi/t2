@@ -30,7 +30,7 @@ sh scripts/verify.sh
 
 It runs every check a machine can run without GitHub, with the scripts the pipeline calls. It goes on after a failure, and ends with one line for each check: `PASS`, `FAIL` with the command to repeat it, or `NOT RUN` with the reason. It exits 0 only when every check ran and passed.
 
-- It needs Go, Git, `curl` and Python 3.9 or later, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([.claude/rules/proctor.md](../.claude/rules/proctor.md)).
+- It needs Go, Git, `curl` and Python 3.9 or later, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([proctor/AGENTS.md](../proctor/AGENTS.md)).
 - `Release archives` reads commits, so it is NOT RUN while the checkout has uncommitted changes. It builds the two archives of the system you are on.
 - The Python check can't run on a Linux whose memory pages are 16 KB, such as a Raspberry Pi 5: its image fails there with `Unsupported system page size`.
 
@@ -156,7 +156,7 @@ A release that only raises the patch number refuses to start when a pull request
 
 ## No comments
 
-No file git tracks may hold a comment or a lint suppression, except Markdown and the few lines `CLAUDE.md` lists. Check with:
+No file git tracks may hold a comment or a lint suppression, except Markdown and the few lines [AGENTS.md](../AGENTS.md#constraints) lists. Check with:
 
 ```sh
 scripts/check-comments.py

@@ -22,6 +22,11 @@ while IFS= read -r name; do
 		;;
 	esac
 	[ -f "$name" ] || continue
+	case $name in
+	CLAUDE.md | */CLAUDE.md | .claude/*)
+		echo "$name: instructions for one coding agent only; write them in an AGENTS.md, which every agent reads"
+		;;
+	esac
 	bytes=$(wc -c <"$name")
 	[ "$bytes" -le "$largest" ] || echo "$name: $((bytes)) bytes, more than the $largest allowed"
 	grep -qI . "$name" || continue
@@ -41,4 +46,4 @@ if [ -s "$work/problems" ]; then
 	cat "$work/problems"
 	exit 1
 fi
-echo "Files: none has an unusual path, is too large, has Windows line endings or a merge conflict marker, or differs from another only in case."
+echo "Files: none has an unusual path, instructs only one coding agent, is too large, has Windows line endings or a merge conflict marker, or differs from another only in case."

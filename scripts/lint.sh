@@ -58,7 +58,7 @@ no_tests() {
 	list_files
 	tr '\0' '\n' <"$work/listed" >"$work/names"
 	if grep -E '(_test\.go$|(^|/)testdata/)' "$work/names"; then
-		echo "lint: CLAUDE.md allows no Go test file and no testdata folder"
+		echo "lint: AGENTS.md allows no Go test file and no testdata folder"
 		return 1
 	fi
 	echo "No test files or testdata."

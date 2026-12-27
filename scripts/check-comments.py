@@ -661,7 +661,7 @@ def main():
             print(f"{path}:{line}: {problem}")
             count += 1
     if count:
-        sys.exit(f"check-comments: {count} violation(s) in {len(files)} files; CLAUDE.md says what is allowed")
+        sys.exit(f"check-comments: {count} violation(s) in {len(files)} files; AGENTS.md says what is allowed")
     print(f"check-comments: {len(files)} files hold no comment and no suppressed warning")
 
 

@@ -14,7 +14,7 @@ import (
 
 const instanceLockName = "t2.lock"
 
-var errAlreadyRunning = errors.New("t2 is already running. Run t2 stop to stop it.")
+var errAlreadyRunning = errors.New("t2 is already running; run t2 stop to stop it")
 
 func LockInstance() (heldUntilClosed *os.File, err error) {
 	dir, err := config.EnsureConfigDir()

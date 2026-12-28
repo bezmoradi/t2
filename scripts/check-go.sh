@@ -1,6 +1,7 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
 govulncheck=v1.9.0
+measure=scripts/measure
 failed=
 export GOWORK=off GOFLAGS=-mod=readonly
 work=$(mktemp -d "${TMPDIR:-/tmp}/t2-go.XXXXXX") || exit 2
@@ -27,6 +28,7 @@ lists_every_folder() {
 	git ls-files -z --cached --others --exclude-standard -- '*.go' >"$work/tracked" || return 1
 	for os in linux darwin; do
 		GOOS=$os go list -f '{{slice .Dir (len .Module.Dir)}}' ./... || return 1
+		GOOS=$os go -C "$measure" list -f "/$measure{{slice .Dir (len .Module.Dir)}}" ./... || return 1
 	done >"$work/packages"
 	sort -u "$work/packages" >"$work/listed"
 	tr '\n\0' '?\n' <"$work/tracked" | sed 's|^|/|; s|/[^/]*$||' | sort -u >"$work/folders"
@@ -48,26 +50,34 @@ finish() {
 case ${1:-} in
 modules)
 	try "go list ./... finds every folder with Go code" lists_every_folder
-	try "go build ./..." go build ./...
-	try "go vet ./..." go vet ./...
 	try "gofmt -l . (gofmt -w . corrects it)" changes_nothing gofmt -l .
-	try "go mod tidy -diff (go mod tidy corrects it)" go mod tidy -diff
-	for os in linux darwin windows; do
-		try "go fix -diff ./... for $os (GOOS=$os CGO_ENABLED=0 go fix ./... corrects it)" changes_nothing env GOOS=$os CGO_ENABLED=0 go fix -diff ./...
+	for module in . "$measure"; do
+		try "$module: go build ./..." go -C "$module" build ./...
+		try "$module: go vet ./..." go -C "$module" vet ./...
+		try "$module: go mod tidy -diff" go -C "$module" mod tidy -diff
+		for os in linux darwin windows; do
+			[ "$os" != windows ] || [ "$module" = . ] || continue
+			try "$module: go fix -diff ./... for $os" changes_nothing env GOOS=$os CGO_ENABLED=0 go -C "$module" fix -diff ./...
+		done
 	done
 	finish
 	;;
 cross)
-	for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
-		try "build for $target" env GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build ./...
-		try "vet for $target" env GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go vet ./...
+	for module in . "$measure"; do
+		for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+			[ "${target%/*}" != windows ] || [ "$module" = . ] || continue
+			try "$module: build for $target" env GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go -C "$module" build ./...
+			try "$module: vet for $target" env GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go -C "$module" vet ./...
+		done
 	done
 	finish
 	;;
 vulnerabilities)
 	GOBIN="$work" go install "golang.org/x/vuln/cmd/govulncheck@$govulncheck" || exit 2
-	for os in linux darwin; do
-		try "govulncheck for $os" env GOOS=$os CGO_ENABLED=0 "$work/govulncheck" ./...
+	for module in . "$measure"; do
+		for os in linux darwin; do
+			try "$module: govulncheck for $os" env GOOS=$os CGO_ENABLED=0 "$work/govulncheck" -C "$module" ./...
+		done
 	done
 	finish
 	;;

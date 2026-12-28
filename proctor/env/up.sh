@@ -52,8 +52,12 @@ until curl -fsS --cacert "$certs/ca.pem" "https://$sim_host:$github_port/__proct
 	fi
 	sleep 0.1
 done
+set --
+if [ -n "${MEASURE_DIR:-}" ]; then
+	set -- --mount "type=bind,src=$MEASURE_DIR,dst=$MEASURE_DIR"
+fi
 docker rm -f "$container" >/dev/null 2>&1 || true
-docker run -d --name "$container" --label proctor-adopt=t2 --label "proctor-instance=$name" \
+docker run -d "$@" --name "$container" --label proctor-adopt=t2 --label "proctor-instance=$name" \
 	--memory 768m --cpus 2 --sysctl net.ipv4.ip_unprivileged_port_start=0 --tmpfs /dev/input:mode=1777 \
 	--add-host host.docker.internal:host-gateway --add-host api.github.com:127.0.0.2 --add-host github.com:127.0.0.2 --add-host huggingface.co:127.0.0.2 \
 	-e "DESK_GITHUB_PORT=$github_port" \

@@ -105,14 +105,17 @@ go_code() {
 	export GOWORK=off GOFLAGS=-mod=readonly
 	GOBIN="$work" go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$golangci_lint" || die "couldn't install golangci-lint $golangci_lint"
 	failed=
-	for os in linux darwin windows; do
-		echo "golangci-lint: $os, without cgo"
-		GOOS=$os CGO_ENABLED=0 "$work/golangci-lint" run --config "$root/.golangci.yml" ./... || failed="$failed $os"
+	for module in . scripts/measure; do
+		for os in linux darwin windows; do
+			[ "$os" != windows ] || [ "$module" = . ] || continue
+			echo "golangci-lint: $module, $os, without cgo"
+			(cd "$module" && GOOS=$os CGO_ENABLED=0 "$work/golangci-lint" run --config "$root/.golangci.yml" ./...) || failed="$failed $module/$os"
+		done
+		if [ "$(uname -s)" = Darwin ]; then
+			echo "golangci-lint: $module, darwin, with cgo"
+			(cd "$module" && CGO_ENABLED=1 "$work/golangci-lint" run --config "$root/.golangci.yml" ./...) || failed="$failed $module/darwin-with-cgo"
+		fi
 	done
-	if [ "$(uname -s)" = Darwin ]; then
-		echo "golangci-lint: darwin, with cgo"
-		CGO_ENABLED=1 "$work/golangci-lint" run --config "$root/.golangci.yml" ./... || failed="$failed darwin-with-cgo"
-	fi
 	[ -z "$failed" ] || {
 		echo "lint: golangci-lint failed for:$failed"
 		return 1

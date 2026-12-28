@@ -33,7 +33,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 1 }
-          contains: { $.stderr_text: "t2 is already running. Run t2 stop to stop it." }
+          contains: { $.stderr_text: "t2 is already running; run t2 stop to stop it" }
           excludes: { $.stdout_text: "Daemon Started" }
       - id: only-one
         do: desk.run

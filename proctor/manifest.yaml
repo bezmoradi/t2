@@ -1,6 +1,7 @@
 specifications:
   - { id: startup, path: specs/startup.yaml }
   - { id: lock, path: specs/lock.yaml }
+  - { id: lifecycle, path: specs/lifecycle.yaml }
   - { id: dictation, path: specs/dictation.yaml }
   - { id: update-check, path: specs/update-check.yaml }
   - { id: keyboard, path: specs/keyboard.yaml }

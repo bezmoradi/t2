@@ -21,6 +21,8 @@ import (
 	"github.com/bezmoradi/t2/internal/version"
 )
 
+const detachedCommand = "background-daemon"
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == transcription.HelperCommand {
 		if err := transcription.RunHelper(os.Args[2:]); err != nil {
@@ -29,12 +31,38 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == detachedCommand {
+		if err := runDetached(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "stop" {
+		if err := hotkeys.Supported(); err != nil {
+			log.Fatal(err)
+		}
+		if err := app.Stop(); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("t2 stopped")
+		return
+	}
+
 	var (
 		downloadModel = flag.Bool("download-model", false, "Download the speech model without asking, then exit")
 		showVersion   = flag.Bool("version", false, "Show current version")
-		verbose       = flag.Bool("v", false, "Print per-recording diagnostics (timings, chunks, paste)")
+		foreground    = flag.Bool("foreground", false, "Run in the foreground instead of the background")
+		verbose       = flag.Bool("v", false, "Run in the foreground and print per-recording diagnostics (timings, chunks, paste)")
 	)
+	flag.Usage = func() {
+		_, _ = fmt.Fprintln(flag.CommandLine.Output(), "Usage: t2 [options] (starts in the background by default), or t2 stop")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 
 	if *showVersion {
 		fmt.Printf("T2 (Talk to Text) %s\n", version.VERSION)
@@ -51,13 +79,9 @@ func main() {
 	}
 	defer instanceLock.Close()
 
-	speech, err := speechfiles.ForThisComputer()
+	speech, model, installed, err := installedSpeech()
 	if err != nil {
-		log.Fatalf("%v", err)
-	}
-	model, installed, err := speech.Installed()
-	if err != nil {
-		log.Fatalf("Failed to find the speech model: %v", err)
+		log.Fatal(err)
 	}
 	if *downloadModel && installed {
 		fmt.Println("✅ The speech model is already downloaded")
@@ -73,15 +97,38 @@ func main() {
 		return
 	}
 
+	if !*foreground && !*verbose {
+		if err := instanceLock.Close(); err != nil {
+			log.Fatal(err)
+		}
+		if err := startDetached(); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("T2 Daemon Started in the background. Run t2 stop to stop it.")
+		return
+	}
+
 	go func() {
 		if checked := version.NotifyIfOutdated(os.Stdout); checked && *verbose {
 			fmt.Println("   [v] update check finished")
 		}
 	}()
 
-	if err := app.NewDaemon(model, *verbose).Run(); err != nil {
+	if err := app.NewDaemon(model, *verbose, false).Run(instanceLock, nil); err != nil {
 		log.Fatalf("Daemon error: %v", err)
 	}
+}
+
+func installedSpeech() (speechfiles.Set, transcription.Model, bool, error) {
+	speech, err := speechfiles.ForThisComputer()
+	if err != nil {
+		return speechfiles.Set{}, transcription.Model{}, false, err
+	}
+	model, installed, err := speech.Installed()
+	if err != nil {
+		err = fmt.Errorf("failed to find the speech model: %w", err)
+	}
+	return speech, model, installed, err
 }
 
 func askToDownload(speech speechfiles.Set) {

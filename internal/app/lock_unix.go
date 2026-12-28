@@ -14,7 +14,7 @@ import (
 
 const instanceLockName = "t2.lock"
 
-var errAlreadyRunning = errors.New("t2 is already running, in another terminal or tab - two would both transcribe and paste every dictation")
+var errAlreadyRunning = errors.New("t2 is already running. Run t2 stop to stop it.")
 
 func LockInstance() (heldUntilClosed *os.File, err error) {
 	dir, err := config.EnsureConfigDir()

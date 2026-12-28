@@ -35,7 +35,9 @@ The script runs on macOS and Linux, on amd64 and arm64, checks the archive's SHA
 t2
 ```
 
-The first run asks before it downloads the speech model, once. The same model runs in a different engine depending on the computer, and t2 chooses it:
+Run `t2` from your desktop session. Once the keyboard listener is ready, the command returns and t2 keeps running when you close the terminal. Run `t2 stop` to stop it, or `t2 --foreground` to see diagnostics.
+
+The first run asks before it downloads the speech model. The same model runs in a different engine depending on the computer, and t2 chooses it:
 
 | Computer | Where the model runs | Download | Memory while t2 runs |
 | --- | --- | --- | --- |

@@ -33,7 +33,7 @@ On Apple silicon with macOS 14 or later, it runs on the Mac's Neural Engine, whi
 - **Download:** 464 MB from Hugging Face for the Neural Engine; otherwise 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
 - **Disk:** in `~/.local/share/t2`, about 464 MB for the Neural Engine, and about 17 MB that macOS prepares from it in `~/Library/Caches/t2`. Otherwise about 700 MB, plus about 15 MB while downloading.
 - **Memory:** on the Neural Engine, about 0.1 GB while t2 runs, not counting what macOS itself uses for it. Otherwise about 0.9 GB, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
-- **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later starts take under a second. t2 says when the model is ready. Anything you dictate before then is pasted only at that point, into the app you're in by then.
+- **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later loads take under a second. In foreground mode, t2 says when the model is ready. Anything you dictate before then is pasted only at that point, into the app you're in by then.
 - **Network:** none after the download, except the [update check](#update).
 
 `t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the speech files, delete `~/.local/share/t2`, and on a Mac also `~/Library/Caches/t2`. If a file in there is damaged, delete `~/.local/share/t2` and run `t2 --download-model` again.
@@ -60,7 +60,7 @@ curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh |
 
 ## Update
 
-Run the same command again. When a newer release is out, `t2` says so at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
+Run the install command again. In foreground mode, t2 checks for a newer release at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
 
 To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
 
@@ -96,7 +96,7 @@ For example, on Ubuntu with X11:
 sudo apt install pulseaudio-utils xclip xdotool
 ```
 
-t2 prints a warning at startup if a clipboard or paste tool is missing, or if the sound server has no microphone.
+Run `t2 --foreground` to see startup warnings about missing clipboard or paste tools, or a sound server with no microphone.
 
 ### Wayland and the input group
 
@@ -108,6 +108,6 @@ sudo usermod -aG input $USER
 
 Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do.
 
-If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 says so at startup and still waits. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits and reports this at startup in the foreground. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
 
 t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.

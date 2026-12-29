@@ -672,3 +672,10 @@
     - file: internal/app/daemon.go
       find: "\t\td.recordings.saveAllBeforeLeaving()\n\t}\n\td.recordings.failed(rec)"
       replace: "\t\td.recordings.stayAfterAll()\n\t}\n\td.recordings.failed(rec)"
+- id: M-128
+  title: nothing reads the X server's events, so t2 stops hearing the keys once 5,000 wait
+  killed_by: [HOT-007]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "\tgo discardEventsUntilClosed(conn)\n"
+      replace: "\t_ = discardEventsUntilClosed\n"

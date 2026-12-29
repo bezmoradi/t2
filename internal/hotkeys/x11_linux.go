@@ -43,6 +43,7 @@ func openX11() (*x11Keyboard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to the X server: %w", err)
 	}
+	go discardEventsUntilClosed(conn)
 
 	mm, err := xproto.GetModifierMapping(conn).Reply()
 	if err != nil {
@@ -77,6 +78,15 @@ func openX11() (*x11Keyboard, error) {
 		return nil, fmt.Errorf("the X keyboard map has no Control or Shift key")
 	}
 	return k, nil
+}
+
+func discardEventsUntilClosed(conn *xgb.Conn) {
+	for {
+		event, err := conn.WaitForEvent()
+		if event == nil && err == nil {
+			return
+		}
+	}
 }
 
 func (k *x11Keyboard) source() string { return "the X server (X11)" }

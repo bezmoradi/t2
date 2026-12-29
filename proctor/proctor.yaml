@@ -121,6 +121,11 @@ drivers:
           args: [-x, tee]
           kind: act
           targets: [daemon]
+        change-keyboard-map:
+          program: /usr/bin/python3
+          args: [/desk/change-keyboard-map.py, "6000"]
+          kind: act
+          targets: [daemon]
         compositor:
           program: /usr/bin/python3
           args: [/desk/compositor.py]

@@ -390,3 +390,102 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: HOT-007
+    name: after 6,000 changes of the keyboard map during a hold, t2 still sees the release and pastes, and dictates again
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Held ${run.id}.\n0 say Again ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: change-keyboard-map
+        do: desk.run
+        timeout: 60s
+        with: { command: change-keyboard-map }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 6000 } }
+      - id: still-recording
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: microphone-closed
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: pasted
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Held ${run.id}.\n" } }
+      - id: hold-again
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording-again
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-one-second
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release-again
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted-again
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Again ${run.id}.\n" } }
+    cleanup:
+      - id: release-keys
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

@@ -553,3 +553,10 @@
     - file: cmd/t2/detach_unix.go
       find: "Encode(startupReply{Error: err.Error()})"
       replace: "Encode(startupReply{Error: \"unknown\"})"
+- id: M-116
+  title: a dictation transcribed only in part isn't saved when its paste fails
+  killed_by: [DIC-007]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.failed(rec)\n"
+      replace: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.shownToUser(rec)\n"

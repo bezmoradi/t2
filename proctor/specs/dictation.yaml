@@ -395,3 +395,61 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: DIC-007
+    name: a long dictation whose engine crashes partway and whose paste fails is reported as incomplete, and its recording is saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Partial ${run.id}.\n0 crash out of memory ${run.id}\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-with-stuck-paste, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 45s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 31500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 31500, $.audio_ms: 1000 }
+      - id: warned
+        do: desk.output
+        on: daemon
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "❌ Paste failed: paste keystroke failed (text is on the clipboard, press Ctrl+V): xdotool did not finish in time (3s)\n   Transcript: Partial ${run.id}.\n⚠️  The transcription stopped partway - text is incomplete\n   the speech engine stopped (exit status 134: out of memory ${run.id})\n   Audio saved to /home/desk/.config/t2/last-recording.wav (kept until the next successful transcription)\n" }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        expect: { equal: { $.text: "Partial ${run.id}." } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 960044 }
+      - id: two-pieces
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 2, $.stdout_json.finished: 1 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

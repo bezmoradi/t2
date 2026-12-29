@@ -386,7 +386,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 			fmt.Printf("📋 Copied to the clipboard - the keys were still held, so it was not pasted. Press %s to paste\n", clipboard.PasteKeys)
 		}
 		fmt.Printf("   %s\n", text)
-		d.settlePrintedTranscript(rec, copyErr)
+		d.settlePrintedTranscript(rec, copyErr, transcribeErr, outcome.Err)
 		return
 	}
 
@@ -395,7 +395,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		if !errors.Is(err, clipboard.ErrCopiedOnly) {
 			fmt.Printf("❌ Paste failed: %v\n", err)
 			fmt.Printf("   Transcript: %s\n", text)
-			d.settlePrintedTranscript(rec, err)
+			d.settlePrintedTranscript(rec, err, transcribeErr, outcome.Err)
 			return
 		}
 		delivered = "Copied"
@@ -425,7 +425,20 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	fmt.Printf("   %s\n", text)
 }
 
-func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr error) {
+func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr, transcribeErr, captureErr error) {
+	switch {
+	case transcribeErr != nil:
+		fmt.Println("⚠️  The transcription stopped partway - text is incomplete")
+		fmt.Printf("   %s\n", errText(transcribeErr))
+		d.recordings.failed(rec)
+		return
+	case captureErr != nil:
+		fmt.Println("⚠️  Recording stopped early - text may be incomplete")
+		fmt.Printf("   %s\n", errText(captureErr))
+		d.recordings.failed(rec)
+		return
+	}
+
 	textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)
 	if d.background && textLost {
 		d.recordings.failed(rec)

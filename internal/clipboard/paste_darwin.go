@@ -110,7 +110,7 @@ func PasteOnce(text string, trace func(string)) error {
 	answer, err := scriptAnswerWithin(exec.Command("osascript", "-e", pasteScript, windowsAppBundleID), pasteScriptTimeout)
 	scriptTook := time.Since(scriptStarted)
 	if err != nil {
-		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press Cmd+V): %w", err)
+		return fmt.Errorf("paste keystroke failed (%w, press %s): %w", ErrTextOnClipboard, PasteKeys, err)
 	}
 
 	action, frontBundle, _ := strings.Cut(answer, " ")

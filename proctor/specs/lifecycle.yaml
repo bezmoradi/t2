@@ -108,3 +108,227 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-002
+    name: in the background, a failed paste whose text is on the clipboard keeps the recording an earlier failure saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Unpasted ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-with-stuck-paste }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: nothing-saved
+        do: desk.run
+        with: { command: recording-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: plant
+        do: desk.run
+        with: { command: plant-recording }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect: { at_least: { $.duration_ms: 1500, $.audio_ms: 1000 } }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.text: "Unpasted ${run.id}." } }
+      - id: earlier-recording-kept
+        do: desk.run
+        with: { command: recording-state }
+        consistently: { for: 5s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "644 0\n" } }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-003
+    name: in the background, a dictation that fails plays a third sound after the start and stop beeps
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: listen
+        do: desk.start
+        timeout: 30s
+        as: sound
+        with: { command: sound-events }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: mute
+        do: desk.run
+        with: { command: suspend-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hold
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }] }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500 }
+      - id: three-sounds
+        do: desk.output
+        on: sound
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: "(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*(?:Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*){3}" }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: unmute
+        do: desk.run
+        with: { command: resume-microphone }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-004
+    name: bare t2 prints the startup warnings before it returns, and the background process doesn't hold the folder it was started in
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-without-xdotool }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "⚠️  xdotool not found, so transcripts are copied but not pasted: install xdotool, or press Ctrl+V yourself\nT2 Daemon Started in the background" }
+      - id: folder
+        do: desk.run
+        with: { command: t2-working-folder }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "/\n" } }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-005
+    name: when the background process can't start, bare t2 says why and exits with an error
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: block
+        do: desk.run
+        with: { command: block-stop-socket }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stderr_text: "could not start t2: failed to open the stop socket: /home/desk/.config/t2/t2.sock exists but is not a socket" }
+          excludes: { $.stdout_text: "Started" }
+      - id: folder-blocked
+        do: desk.run
+        with: { command: config-state }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "directory 700\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

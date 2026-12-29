@@ -81,6 +81,7 @@ func (d *Daemon) loadEngine() {
 	waitWasExplained := !explainWait.Stop() && d.model.SlowLoadNote() != ""
 	if err != nil {
 		fmt.Printf("❌ %s\n", errText(err))
+		d.soundFailure()
 		folder, err := speechfiles.Folder()
 		if err != nil {
 			fmt.Printf("   Failed to find the speech model's folder: %v\n\n", err)
@@ -95,7 +96,7 @@ func (d *Daemon) loadEngine() {
 	d.logf("speech model loaded in %v", time.Since(started).Round(time.Millisecond))
 }
 
-func (d *Daemon) Run(lock *os.File, ready func() error) error {
+func (d *Daemon) Run(lock *os.File, ready func(warnings []string) error) error {
 	var warnings []string
 	for _, why := range []string{audio.Limitation(), clipboard.Limitation()} {
 		if why != "" {
@@ -132,7 +133,7 @@ func (d *Daemon) Run(lock *os.File, ready func() error) error {
 		}
 	}()
 	if ready != nil {
-		if err := ready(); err != nil {
+		if err := ready(warnings); err != nil {
 			return err
 		}
 	}
@@ -257,6 +258,7 @@ func (d *Daemon) OnPress() {
 			d.requestRestart()
 			return
 		}
+		d.soundFailure()
 		fmt.Println("   Check that this terminal has Microphone permission.")
 		fmt.Println()
 		return
@@ -336,6 +338,7 @@ func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Out
 
 	case outcome.Chunks == 0:
 		fmt.Printf("❌ The microphone delivered no audio - check the input device in %s\n", audio.SoundSettings())
+		d.soundFailure()
 		return
 
 	case !heardSpeech(outcome):
@@ -354,6 +357,13 @@ func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Out
 }
 
 func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcome audio.Outcome, capped bool) {
+	arrivedComplete := false
+	defer func() {
+		if !arrivedComplete {
+			d.soundFailure()
+		}
+	}()
+
 	if text == "" {
 		if transcribeErr != nil {
 			fmt.Println("❌ The recording could not be transcribed")
@@ -409,17 +419,25 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	default:
 		fmt.Println("✅ Pasted to active application")
 		d.recordings.delivered(rec)
+		arrivedComplete = true
 	}
 
 	fmt.Printf("   %s\n", text)
 }
 
 func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr error) {
-	if d.background && deliveryErr != nil {
+	textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)
+	if d.background && textLost {
 		d.recordings.failed(rec)
 		return
 	}
 	d.recordings.shownToUser(rec)
+}
+
+func (d *Daemon) soundFailure() {
+	if d.background {
+		audio.PlayBeep("failure")
+	}
 }
 
 func (d *Daemon) waitKeysUp() (releasedInTime bool) {
@@ -502,6 +520,7 @@ func (d *Daemon) restartProcess() {
 
 	if len(recent) >= restartLimit {
 		fmt.Printf("❌ The audio layer deadlocked again - %d restarts in the last hour, so not restarting automatically any more.\n", len(recent))
+		d.soundFailure()
 		fmt.Println("   Please restart t2 by hand, and report this if it keeps happening.")
 		fmt.Println()
 		return
@@ -509,6 +528,7 @@ func (d *Daemon) restartProcess() {
 
 	if err := recordRestartForNextImage(append(recent, now.Unix())); err != nil {
 		fmt.Printf("❌ Automatic restart skipped: %v\n", err)
+		d.soundFailure()
 		fmt.Println("   Please restart t2 by hand.")
 		fmt.Println()
 		return
@@ -530,6 +550,7 @@ func (d *Daemon) restartProcess() {
 	}
 
 	fmt.Printf("❌ Automatic restart failed: %v\n", err)
+	d.soundFailure()
 	fmt.Println("   Please restart t2 by hand.")
 	fmt.Println()
 }

@@ -29,6 +29,29 @@ drivers:
           kind: act
           targets: [daemon]
           start: true
+        t2-background-with-stuck-paste:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/stuck:/usr/bin" }
+          start: true
+        t2-background-without-xdotool:
+          program: /bin/sh
+          args: [-c, "cd /home/desk && exec /opt/t2/t2"]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-xdotool }
+          start: true
+        t2-working-folder:
+          program: /bin/sh
+          args: [-c, "readlink \"/proc/$(pgrep -f '^/[^ ]*/t2 background-daemon')/cwd\""]
+          kind: observe
+          targets: [daemon]
+        block-stop-socket:
+          program: /bin/mkdir
+          args: [-p, -m, "700", /home/desk/.config/t2/t2.sock]
+          kind: act
+          targets: [config]
         t2-background-terminal:
           program: /opt/t2/t2
           kind: act
@@ -360,6 +383,7 @@ relations:
   - act: { driver: desktop, target: display }
     shows:
       - { driver: desk, target: daemon }
+      - { driver: desk, target: sound }
   - act: { driver: desk, target: daemon }
     shows:
       - { driver: files, target: root/home }

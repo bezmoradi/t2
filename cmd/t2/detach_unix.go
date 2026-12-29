@@ -3,12 +3,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 	"time"
 
@@ -21,11 +21,15 @@ import (
 const (
 	startupArg       = "with-startup-pipe"
 	startupFD        = 3
-	startupReady     = "ready\n"
-	startupError     = "error: "
 	startupReplySize = 4096
 	startupTimeout   = 12 * time.Second
+	detachedFolder   = "/"
 )
+
+type startupReply struct {
+	Warnings []string `json:"warnings,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
 
 func startDetached() error {
 	exe, err := os.Executable()
@@ -43,6 +47,7 @@ func startDetached() error {
 	}
 
 	cmd := exec.Command(exe, detachedCommand, startupArg)
+	cmd.Dir = detachedFolder
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.ExtraFiles = []*os.File{writer}
 	if err := cmd.Start(); err != nil {
@@ -51,14 +56,17 @@ func startDetached() error {
 	defer func() { _ = cmd.Process.Release() }()
 	writer.Close()
 
-	reply, err := io.ReadAll(io.LimitReader(reader, startupReplySize))
-	if err == nil {
-		if string(reply) == startupReady {
-			return nil
+	var reply startupReply
+	err = json.NewDecoder(io.LimitReader(reader, startupReplySize)).Decode(&reply)
+	switch {
+	case err == nil && reply.Error != "":
+		return fmt.Errorf("could not start t2: %s", transcription.Sanitize(reply.Error))
+	case err == nil:
+		for _, why := range reply.Warnings {
+			fmt.Printf("⚠️  %s\n", transcription.Sanitize(why))
 		}
-		if reason, ok := strings.CutPrefix(string(reply), startupError); ok {
-			return fmt.Errorf("could not start t2: %s", transcription.Sanitize(reason))
-		}
+		return nil
+	case errors.Is(err, io.EOF):
 		err = errors.New("the background process exited without confirming startup")
 	}
 	if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
@@ -68,18 +76,18 @@ func startDetached() error {
 }
 
 func runDetached() (err error) {
-	var ready func() error
+	var ready func([]string) error
 	if len(os.Args) == 3 && os.Args[2] == startupArg {
 		startup := os.NewFile(startupFD, "startup pipe")
 		syscall.CloseOnExec(startupFD)
 		defer startup.Close()
 		defer func() {
 			if err != nil {
-				_, _ = io.WriteString(startup, startupError+err.Error())
+				_ = json.NewEncoder(startup).Encode(startupReply{Error: err.Error()})
 			}
 		}()
-		ready = func() error {
-			_, err := io.WriteString(startup, startupReady)
+		ready = func(warnings []string) error {
+			err := json.NewEncoder(startup).Encode(startupReply{Warnings: warnings})
 			startup.Close()
 			return err
 		}

@@ -78,6 +78,14 @@ sh install.sh
 
 The release builds run on macOS 13 Ventura or later and need nothing else installed. The maintainer builds them on their own Mac, and the release workflow checks and signs them, so that signature doesn't prove that GitHub built them. To avoid relying on that, [build from source](development.md#build-from-source).
 
+macOS gives permissions to the app you start t2 from, such as Terminal, not to t2 itself. If you start t2 from another terminal app, that app needs them too. In System Settings, under Privacy & Security, allow it:
+
+- **Microphone**, to record. macOS asks the first time.
+- **Automation, for System Events**, to paste. macOS asks the first time.
+- **Accessibility**, to press Cmd + V for you. macOS doesn't ask: turn it on yourself. Without it, `t2 --foreground` reports `not allowed to send keystrokes`, and the text is only on the clipboard.
+
+System Events, the part of macOS that presses the keys, appears to remember a refusal until it quits, about 5 minutes after its last use, and to apply it to other apps as well. So after a refusal, pasting can fail even from an app that has the permission. Allow the app you use, leave t2 alone for just over 5 minutes, and try again.
+
 ## Linux
 
 At run time t2 calls these tools, so install the ones for your session (`echo $XDG_SESSION_TYPE` prints `x11` or `wayland`):
@@ -96,7 +104,7 @@ For example, on Ubuntu with X11:
 sudo apt install pulseaudio-utils xclip xdotool
 ```
 
-Run `t2 --foreground` to see startup warnings about missing clipboard or paste tools, or a sound server with no microphone.
+At startup, t2 warns about missing clipboard or paste tools, or a sound server with no microphone.
 
 ### Wayland and the input group
 

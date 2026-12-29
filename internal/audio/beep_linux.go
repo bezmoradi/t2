@@ -14,15 +14,20 @@ const (
 	toneSampleRate = 16000
 	startToneHz    = 880
 	stopToneHz     = 587
+	failureToneHz  = 220
 	toneLength     = 80 * time.Millisecond
+	failureLength  = 400 * time.Millisecond
 	toneFade       = 5 * time.Millisecond
 	toneVolume     = 0.25
 )
 
 func PlayBeep(beepType string) {
 	pcm := startTone()
-	if beepType == "stop" {
+	switch beepType {
+	case "stop":
 		pcm = stopTone()
+	case "failure":
+		pcm = failureTone()
 	}
 
 	cmd := exec.Command("pacat", "--playback", "--raw", "--format=s16le",
@@ -36,8 +41,9 @@ func PlayBeep(beepType string) {
 }
 
 var (
-	startTone = sync.OnceValue(func() []byte { return fadedSineS16LE(startToneHz, toneLength) })
-	stopTone  = sync.OnceValue(func() []byte { return fadedSineS16LE(stopToneHz, toneLength) })
+	startTone   = sync.OnceValue(func() []byte { return fadedSineS16LE(startToneHz, toneLength) })
+	stopTone    = sync.OnceValue(func() []byte { return fadedSineS16LE(stopToneHz, toneLength) })
+	failureTone = sync.OnceValue(func() []byte { return fadedSineS16LE(failureToneHz, failureLength) })
 )
 
 func fadedSineS16LE(hz float64, length time.Duration) []byte {

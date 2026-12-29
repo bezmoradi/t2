@@ -132,11 +132,29 @@ drivers:
           kind: observe
           targets: [daemon]
           fixed_env: { DISPLAY: ":97" }
+        t2-background-on-display-freezing-after-paste:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/freezing-display-after-paste:/usr/bin" }
+          start: true
+        hold-keys-and-freeze-second-display:
+          program: /bin/sh
+          args: [/desk/freeze-during-hold.sh]
+          kind: act
+          targets: [daemon, microphone]
+          fixed_env: { DISPLAY: ":97" }
+        kill-second-display:
+          program: /usr/bin/pkill
+          args: [-KILL, -f, "^/usr/bin/Xvfb :97 "]
+          kind: act
+          targets: [daemon]
+          destructive: true
         freeze-second-display:
           program: /usr/bin/pkill
           args: [-STOP, -f, "^/usr/bin/Xvfb :97 "]
           kind: act
-          targets: [microphone]
+          targets: [daemon]
         thaw-second-display:
           program: /usr/bin/pkill
           args: [-CONT, -f, "^/usr/bin/Xvfb :97 "]

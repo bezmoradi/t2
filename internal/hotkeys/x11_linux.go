@@ -63,6 +63,7 @@ type x11Keyboard struct {
 
 	oneLookAtATime sync.Mutex
 	unansweredLook chan x11Look
+	askedAt        time.Time
 	modifierKeys   *x11ModifierKeys
 
 	reportLostConnection sync.Once
@@ -72,6 +73,29 @@ type x11Keyboard struct {
 func openX11() (*x11Keyboard, error) {
 	xgb.Logger = log.New(io.Discard, "", 0)
 
+	type opening struct {
+		keyboard *x11Keyboard
+		err      error
+	}
+	opened := make(chan opening, 1)
+	go func() {
+		k, err := connectToX11()
+		opened <- opening{k, err}
+	}()
+	select {
+	case o := <-opened:
+		return o.keyboard, o.err
+	case <-time.After(x11AnswerLimit):
+		go func() {
+			if tooLate := <-opened; tooLate.err == nil {
+				tooLate.keyboard.conn.Close()
+			}
+		}()
+		return nil, errServerSilent
+	}
+}
+
+func connectToX11() (*x11Keyboard, error) {
 	conn, err := xgb.NewConn()
 	if err != nil {
 		return nil, fmt.Errorf("cannot connect to the X server: %w", err)
@@ -141,7 +165,11 @@ func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }
 
 func (k *x11Keyboard) sessionEnded() bool {
 	err := k.look().err
-	return err != nil && !errors.Is(err, errServerSilent)
+	for errors.Is(err, errServerSilent) {
+		time.Sleep(pollInterval)
+		err = k.look().err
+	}
+	return err != nil
 }
 
 func (k *x11Keyboard) look() x11Look {
@@ -150,9 +178,10 @@ func (k *x11Keyboard) look() x11Look {
 	if k.unansweredLook == nil {
 		answer := make(chan x11Look, 1)
 		k.unansweredLook = answer
+		k.askedAt = time.Now()
 		go func() { answer <- k.askServer() }()
 	}
-	limit := time.NewTimer(x11AnswerLimit)
+	limit := time.NewTimer(time.Until(k.askedAt.Add(x11AnswerLimit)))
 	defer limit.Stop()
 	select {
 	case look := <-k.unansweredLook:

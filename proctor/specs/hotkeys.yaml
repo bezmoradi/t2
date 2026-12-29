@@ -731,23 +731,15 @@ scenarios:
         as: noise
         with: { command: noise-in-microphone }
         expect: { equal: { $.started: true } }
-      - id: hold
+      - id: hold-and-freeze
         do: desk.run
-        with: { command: hold-keys-on-second-display }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: recording
-        do: desk.run
-        with: { command: microphone-processes }
-        eventually: { within: 5s, every: 100ms }
-        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
-      - id: freeze
-        do: desk.run
-        with: { command: freeze-second-display }
+        timeout: 15s
+        with: { command: hold-keys-and-freeze-second-display }
         expect: { equal: { $.exit_code: 0 } }
       - id: microphone-closed
         do: desk.run
         with: { command: microphone-processes }
-        eventually: { within: 15s, every: 200ms }
+        eventually: { within: 9s, every: 200ms }
         expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
       - id: still-running
         do: desk.run

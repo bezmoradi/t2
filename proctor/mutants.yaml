@@ -721,3 +721,17 @@
     - file: internal/hotkeys/simple.go
       find: "\t\tisPressed := ctrlShiftDown()\n\t\tnow := time.Now()\n"
       replace: "\t\tnow := time.Now()\n\t\tisPressed := ctrlShiftDown()\n"
+- id: M-135
+  title: a session whose X server is silent counts as alive, so a paste it never received counts as delivered
+  killed_by: [LIFE-017]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "\tfor errors.Is(err, errServerSilent) {\n\t\ttime.Sleep(pollInterval)\n\t\terr = k.look().err\n\t}\n"
+      replace: "\tif errors.Is(err, errServerSilent) {\n\t\treturn false\n\t}\n"
+- id: M-136
+  title: t2 waits without a limit for an X server that is frozen as it starts
+  killed_by: [LIFE-018]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "case <-time.After(x11AnswerLimit):"
+      replace: "case <-time.After(time.Hour):"

@@ -239,7 +239,7 @@ drivers:
           targets: [config]
         reset:
           program: /bin/sh
-          args: [-c, "t2='^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
+          args: [-c, "t2='^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; stuck='^/usr/bin/python3 /desk/stuck'; while pgrep -f \"$stuck\" >/dev/null; do pkill -KILL -f \"$stuck\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
           kind: act
           targets: [config]
           destructive: true

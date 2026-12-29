@@ -1,0 +1,3 @@
+#!/bin/sh
+/usr/bin/xclip "$@" || exit
+exec pkill -TERM -f "^/usr/bin/Xvfb :97 "

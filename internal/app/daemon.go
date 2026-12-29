@@ -117,6 +117,10 @@ func (d *Daemon) Run(lock *os.File, ready func(warnings []string) error) error {
 
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	startedWithNohup := signal.Ignored(syscall.SIGHUP)
+	if !startedWithNohup {
+		signal.Notify(signals, syscall.SIGHUP)
+	}
 	defer signal.Stop(signals)
 
 	control, err := listenForStop()
@@ -378,7 +382,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		return
 	}
 
-	complete := transcribeErr == nil && outcome.Err == nil
+	complete := transcribeErr == nil && outcome.Err == nil && outcome.Overflows == 0
 	keysStillHeld := capped || !d.waitKeysUp()
 	if keysStillHeld {
 		copyErr := clipboard.CopyText(text)
@@ -393,7 +397,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		if copyErr == nil && complete {
 			resultSound = "copied"
 		}
-		d.settlePrintedTranscript(rec, copyErr, transcribeErr, outcome.Err)
+		d.settlePrintedTranscript(rec, copyErr, transcribeErr, outcome)
 		return
 	}
 
@@ -402,7 +406,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		if !errors.Is(err, clipboard.ErrCopiedOnly) {
 			fmt.Printf("❌ Paste failed: %v\n", err)
 			fmt.Printf("   Transcript: %s\n", text)
-			d.settlePrintedTranscript(rec, err, transcribeErr, outcome.Err)
+			d.settlePrintedTranscript(rec, err, transcribeErr, outcome)
 			return
 		}
 		delivered = "Copied"
@@ -433,21 +437,26 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	fmt.Printf("   %s\n", text)
 }
 
-func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr, transcribeErr, captureErr error) {
+func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr, transcribeErr error, outcome audio.Outcome) {
 	switch {
 	case transcribeErr != nil:
 		fmt.Println("⚠️  The transcription stopped partway - text is incomplete")
 		fmt.Printf("   %s\n", errText(transcribeErr))
 		d.recordings.failed(rec)
 		return
-	case captureErr != nil:
+	case outcome.Err != nil:
 		fmt.Println("⚠️  Recording stopped early - text may be incomplete")
-		fmt.Printf("   %s\n", errText(captureErr))
+		fmt.Printf("   %s\n", errText(outcome.Err))
 		d.recordings.failed(rec)
 		return
 	}
 
-	textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)
+	if outcome.Overflows > 0 {
+		fmt.Printf("⚠️  %d audio chunk(s) were dropped - text may have gaps\n", outcome.Overflows)
+	}
+
+	onClipboard := errors.Is(deliveryErr, clipboard.ErrTextOnClipboard) && !hotkeys.SessionEnded()
+	textLost := deliveryErr != nil && !onClipboard
 	if d.background && textLost {
 		d.recordings.failed(rec)
 		return

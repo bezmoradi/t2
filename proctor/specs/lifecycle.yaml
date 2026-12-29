@@ -673,3 +673,173 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-011
+    name: when the X server goes away between the copy and the paste, the recording is saved, because the clipboard went away too
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-ending-display }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-two-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: running-on-second-display
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-012
+    name: when the Wayland compositor goes away, the background t2 quits, so t2 can start again
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: none-yet
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: compositor
+        do: desk.start
+        as: session
+        with: { command: compositor }
+        expect: { equal: { $.started: true } }
+      - id: compositor-ready
+        do: desk.run
+        with: { command: compositor-socket }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "socket\n" } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background, env: { WAYLAND_DISPLAY: wayland-9 } }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: end-session
+        do: desk.signal
+        on: session
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: start-again
+        do: desk.start
+        as: next
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: started-again
+        do: desk.output
+        on: next
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: running-again
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

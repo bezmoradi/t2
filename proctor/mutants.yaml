@@ -524,8 +524,8 @@
   killed_by: [LIFE-002]
   edits:
     - file: internal/app/daemon.go
-      find: "textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)"
-      replace: "textLost := deliveryErr != nil"
+      find: "textLost := deliveryErr != nil && !onClipboard"
+      replace: "textLost := deliveryErr != nil || onClipboard"
 - id: M-107
   title: in the background, a failed dictation plays no failure sound
   killed_by: [LIFE-003]
@@ -609,3 +609,24 @@
     - file: cmd/t2/main.go
       find: "longestWaitForUpdateNotice = time.Second"
       replace: "longestWaitForUpdateNotice = time.Minute"
+- id: M-119
+  title: SIGHUP ends t2 at once
+  killed_by: [SIG-015, SIG-016]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !startedWithNohup {"
+      replace: "\tif startedWithNohup {"
+- id: M-120
+  title: a text that was on the clipboard of a lost X server counts as delivered
+  killed_by: [LIFE-011]
+  edits:
+    - file: internal/app/daemon.go
+      find: " && !hotkeys.SessionEnded()"
+      replace: " && (true || !hotkeys.SessionEnded())"
+- id: M-121
+  title: t2 keeps running after the Wayland session ended
+  killed_by: [LIFE-012]
+  edits:
+    - file: internal/hotkeys/wayland_linux.go
+      find: "func (w waylandKeyboard) lost() <-chan error { return w.session.lost }"
+      replace: "func (w waylandKeyboard) lost() <-chan error { return nil }"

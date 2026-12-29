@@ -12,6 +12,7 @@ type keyboard interface {
 	source() string
 	limitation() string
 	lost() <-chan error
+	sessionEnded() bool
 }
 
 var openedKeyboard atomic.Pointer[keyboard]
@@ -30,7 +31,8 @@ func (f x11FallbackKeyboard) limitation() string { return readingThrough(f.sourc
 func readingThrough(source string) string { return "Reading the keys through " + source }
 
 func openKeyboard() error {
-	x11Session := os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") != ""
+	waylandDisplay := os.Getenv("WAYLAND_DISPLAY")
+	x11Session := waylandDisplay == "" && os.Getenv("DISPLAY") != ""
 	var kb keyboard
 	if x11Session {
 		x, err := openX11()
@@ -49,6 +51,9 @@ func openKeyboard() error {
 			return err
 		}
 		kb = e
+		if waylandDisplay != "" {
+			kb = waylandKeyboard{keyboard: e, session: watchWaylandSession(waylandDisplay)}
+		}
 	}
 	openedKeyboard.Store(&kb)
 	return nil
@@ -80,6 +85,11 @@ func keyboardLost() <-chan error {
 		return kb.lost()
 	}
 	return nil
+}
+
+func SessionEnded() bool {
+	kb := currentKeyboard()
+	return kb != nil && kb.sessionEnded()
 }
 
 func ctrlShiftDown() bool {

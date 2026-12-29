@@ -30,7 +30,7 @@ sh scripts/verify.sh
 
 It runs every check a machine can run without GitHub, with the scripts the pipeline calls. It goes on after a failure, and ends with one line for each check: `PASS`, `FAIL` with the command to repeat it, or `NOT RUN` with the reason. It exits 0 only when every check ran and passed.
 
-- It needs Go, Git, `curl` and Python 3.9 or later, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([proctor/AGENTS.md](../proctor/AGENTS.md)).
+- It needs Go, Git, `curl`, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([proctor/AGENTS.md](../proctor/AGENTS.md)).
 - `Release archives` reads commits, so it is NOT RUN while the checkout has uncommitted changes. It builds the two archives of the system you are on.
 - The Python check can't run on a Linux whose memory pages are 16 KB, such as a Raspberry Pi 5: its image fails there with `Unsupported system page size`.
 
@@ -102,6 +102,27 @@ To look for more of these, slow something down in a copy of the repository: lowe
 - **One such run failed 27 scenarios in a row.** Proctor cleans up before it stops t2, so a scenario that failed during a dictation left a t2 that saved its recording after the cleanup, and every later scenario found the folder. `reset` now stops t2 first.
 - **`xclip` and `pactl` 1.5 s slower:** first 68 of 69 passed, and all 69 after the fixes. UPD-004 signalled t2 before it was ready, and now waits.
 
+## Measure t2 under Proctor
+
+On macOS or Linux, use Go, Docker and Proctor 0.28 with its drivers and `proctor-sim` first on `PATH`. Run these from the repository root after committing the code to measure. The tools build and run in temporary copies and measure t2 inside the Linux desk container, not your desktop. Run one tool at a time. The race build uses a Debian Bookworm Go image and cgo; ordinary Linux builds still use no cgo.
+
+```sh
+work=$(mktemp -d)
+go build -C scripts/measure -o "$work/measure" .
+"$work/measure" race
+"$work/measure" leak -keep "$work/leak"
+"$work/measure" profile -keep "$work/profile" HEAD --only SIG-003
+"$work/measure" coverage -keep "$work/coverage" -- --only SIG-003
+"$work/measure" compare HEAD HEAD --only SIG-003
+"$work/measure" repeat -times 3 -keep "$work/repeat" proctor run --instances 1 --only LIFE-001
+```
+
+For a comparison, replace the two `HEAD` arguments with revisions that both support the measurement build. Discard timings if `compare` says the machine was busy. Reports and profiles stay in the absolute paths passed to `-keep`. The executable distinguishes exit 1 for a finding from exit 2 when it could not complete the measurement; `go run` does not preserve that distinction in its own exit code.
+
+`SIG-003` transcribes, pastes and shuts down gracefully so t2 can write its final measurement. The leak tool checks for goroutines that can no longer make progress, not growth of memory or open files across process restarts. Fuzzing and recording subprocess calls are not configured. The measurement module is not part of t2's build or the PR pipeline's runtime checks.
+
+The shared files in `scripts/measure` come from Proctor commit `24ce9630bc0f0295fad5adb4a3ac4ccc4da1452a`. Change them upstream and copy them back unchanged; only `project.go` and `go.mod` are maintained here.
+
 ## Claude review
 
 Claude reviews a pull request only when the owner asks, with a new comment on it that starts with `@claude review`. The rest of the comment is context for the reviewer, for example:
@@ -136,7 +157,7 @@ Turn them on once in each clone:
 git config core.hooksPath .githooks
 ```
 
-- `pre-commit` runs `scripts/check-comments.py` on the files as they are staged.
+- `pre-commit` runs `go run ./scripts/repocheck comments` on the files as they are staged.
 - `pre-push` does nothing except on a Mac. There it takes each pushed commit into a temporary worktree and, with cgo, builds, vets and lints it, then builds and checks both darwin archives. A failure stops the push.
 
 ## Versions
@@ -159,10 +180,10 @@ A release that only raises the patch number refuses to start when a pull request
 No file git tracks may hold a comment or a lint suppression, except Markdown and the few lines [AGENTS.md](../AGENTS.md#constraints) lists. Check with:
 
 ```sh
-scripts/check-comments.py
+go run ./scripts/repocheck comments
 ```
 
-It needs Python 3.9 or later and git, prints `file:line` for each violation, and also fails on a file type it can't read. The `No comments` step of the pipeline and the [`pre-commit` hook](#git-hooks) run the same command.
+It needs Go and git, prints `file:line` for each violation, and also fails on a file type it can't read. The `No comments` step of the pipeline and the [`pre-commit` hook](#git-hooks) run the same command.
 
 ## Reusing a pull request's verdict
 

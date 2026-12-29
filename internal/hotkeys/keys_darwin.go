@@ -12,6 +12,9 @@ import "C"
 func openKeyboard() error    { return nil }
 func keyboardSource() string { return "" }
 
+func keyboardLimitation() string { return "" }
+func keyboardLost() <-chan error { return nil }
+
 func ctrlShiftDown() bool {
 	return int(C.onlyCtrlShiftHeld()) == 1
 }

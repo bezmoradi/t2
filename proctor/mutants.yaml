@@ -76,8 +76,8 @@
   killed_by: [ENG-002]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
-      replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
+      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
+      replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
 - id: M-20
   title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
   killed_by: [HOT-001]
@@ -103,8 +103,8 @@
   killed_by: [HOT-004]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
-      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
+      find: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl),\n"
+      replace: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl)[:1],\n"
 - id: M-24
   title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
   killed_by: [HOT-005]
@@ -255,9 +255,9 @@
   title: the update notice is printed twice
   killed_by: [UPD-001]
   edits:
-    - file: internal/version/checker.go
-      find: "_, _ = io.WriteString(w, notice)"
-      replace: "_, _ = io.WriteString(w, notice+notice)"
+    - file: cmd/t2/main.go
+      find: "\t\tfmt.Print(notice)\n\t\tif checked"
+      replace: "\t\tfmt.Print(notice + notice)\n\t\tif checked"
 - id: M-68
   title: startup no longer warns about the sound server or the clipboard tools
   killed_by: [ENV-001, ENV-002, ENV-003, ENV-005, ENV-006, KBD-001, KBD-002]
@@ -306,7 +306,7 @@
   title: holds play no beeps
   killed_by: [ENV-009]
   edits:
-    - file: internal/audio/beep_linux.go
+    - file: internal/audio/beep.go
       find: "func PlayBeep(beepType string) {\n"
       replace: "func PlayBeep(beepType string) {\n\tif true {\n\t\treturn\n\t}\n"
 - id: M-76
@@ -363,8 +363,8 @@
   killed_by: [DIC-006]
   edits:
     - file: internal/app/daemon.go
-      find: "\tcase transcribeErr != nil:\n"
-      replace: "\tcase false:\n"
+      find: "\tcase transcribeErr != nil:\n\t\tfmt.Printf("
+      replace: "\tcase false:\n\t\tfmt.Printf("
 - id: M-84
   title: a downloaded file is kept whatever its SHA-256
   killed_by: [SPF-003]
@@ -519,3 +519,93 @@
     - file: internal/app/recording_keeper.go
       find: "if slices.ContainsFunc(recs, func(r *recording) bool { return slices.Contains(k.inFile, r) }) {"
       replace: "if false {"
+- id: M-106
+  title: in the background, a failed paste whose text is on the clipboard overwrites the saved failure recording
+  killed_by: [LIFE-002]
+  edits:
+    - file: internal/app/daemon.go
+      find: "textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)"
+      replace: "textLost := deliveryErr != nil"
+- id: M-107
+  title: in the background, a failed dictation plays no failure sound
+  killed_by: [LIFE-003]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\taudio.PlayBeep(\"failure\")\n"
+- id: M-108
+  title: the startup warnings of the background process are lost
+  killed_by: [LIFE-004]
+  edits:
+    - file: cmd/t2/detach_unix.go
+      find: "Encode(startupReply{Warnings: warnings})"
+      replace: "Encode(startupReply{})"
+- id: M-109
+  title: the background process stays in the folder it was started in
+  killed_by: [LIFE-004]
+  edits:
+    - file: cmd/t2/detach_unix.go
+      find: "\tcmd.Dir = detachedFolder\n"
+      replace: "\t_ = detachedFolder\n"
+- id: M-110
+  title: the reason the background process can't start is lost
+  killed_by: [LIFE-005]
+  edits:
+    - file: cmd/t2/detach_unix.go
+      find: "Encode(startupReply{Error: err.Error()})"
+      replace: "Encode(startupReply{Error: \"unknown\"})"
+- id: M-111
+  title: in the background, a hold in which the microphone heard nothing stays silent
+  killed_by: [LIFE-006]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\t\toutcome.MaxRMS, audio.SilenceThreshold)\n\t\td.soundFailure()\n"
+      replace: "\t\t\toutcome.MaxRMS, audio.SilenceThreshold)\n"
+- id: M-112
+  title: t2 keeps running after it lost the X server
+  killed_by: [LIFE-007, LIFE-008]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }"
+      replace: "func (k *x11Keyboard) lost() <-chan error { return nil }"
+- id: M-113
+  title: a background t2 that quits by itself plays no sound
+  killed_by: [LIFE-007]
+  edits:
+    - file: cmd/t2/detach_unix.go
+      find: "if err != nil && !launcherIsWaiting {"
+      replace: "if err != nil && !launcherIsWaiting && len(os.Args) > 2 {"
+- id: M-114
+  title: bare t2 doesn't say that it can't see a keyboard
+  killed_by: [LIFE-009]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if why := d.hotkeys.Limitation(); why != \"\" {"
+      replace: "if why := d.hotkeys.Limitation(); why == \"none\" {"
+- id: M-115
+  title: only the first of two t2 stop commands is confirmed
+  killed_by: [LIFE-010]
+  edits:
+    - file: internal/app/control.go
+      find: "if finishedCleanly && conn.SetWriteDeadline("
+      replace: "if conn == waiting[0] && finishedCleanly && conn.SetWriteDeadline("
+- id: M-116
+  title: a dictation transcribed only in part isn't saved when its paste fails
+  killed_by: [DIC-007]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.failed(rec)\n"
+      replace: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.shownToUser(rec)\n"
+- id: M-117
+  title: bare t2 doesn't announce a newer release
+  killed_by: [UPD-009]
+  edits:
+    - file: cmd/t2/main.go
+      find: "\t\t\tupdateNotice <- notice\n"
+      replace: "\t\t\tupdateNotice <- notice[:0]\n"
+- id: M-118
+  title: bare t2 holds the terminal until a slow answer about a newer release
+  killed_by: [UPD-010]
+  edits:
+    - file: cmd/t2/main.go
+      find: "longestWaitForUpdateNotice = time.Second"
+      replace: "longestWaitForUpdateNotice = time.Minute"

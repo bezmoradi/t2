@@ -33,7 +33,7 @@ On Apple silicon with macOS 14 or later, it runs on the Mac's Neural Engine, whi
 - **Download:** 464 MB from Hugging Face for the Neural Engine; otherwise 671 to 675 MB, depending on the platform, from GitHub and Hugging Face. t2 pins the version and the SHA-256 of every file, so a file that arrives incomplete or different is deleted and never used.
 - **Disk:** in `~/.local/share/t2`, about 464 MB for the Neural Engine, and about 17 MB that macOS prepares from it in `~/Library/Caches/t2`. Otherwise about 700 MB, plus about 15 MB while downloading.
 - **Memory:** on the Neural Engine, about 0.1 GB while t2 runs, not counting what macOS itself uses for it. Otherwise about 0.9 GB, because the model stays loaded so that a dictation starts transcribing at once. After dictations near 30 seconds or longer it grows to about 1.6 GB and stays there until you quit t2.
-- **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later starts take under a second. t2 says when the model is ready. Anything you dictate before then is pasted only at that point, into the app you're in by then.
+- **First start on the Neural Engine:** macOS prepares the model for your Mac, which took 43 seconds on an M1, and 75 while the Mac was busy. It does so again after some macOS updates. Later loads take under a second. In foreground mode, t2 says when the model is ready. Anything you dictate before then is pasted only at that point, into the app you're in by then.
 - **Network:** none after the download, except the [update check](#update).
 
 `t2 --download-model` downloads without asking, for a script or a session with no terminal. To remove the speech files, delete `~/.local/share/t2`, and on a Mac also `~/Library/Caches/t2`. If a file in there is damaged, delete `~/.local/share/t2` and run `t2 --download-model` again.
@@ -60,9 +60,16 @@ curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh |
 
 ## Update
 
-Run the same command again. When a newer release is out, `t2` says so at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
+Run the install command again, then restart t2, because the one that is running stays the old version. A version before v1.7.0 runs in its terminal, so press Ctrl + C there instead of `t2 stop`:
 
-To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
+```sh
+t2 stop
+t2
+```
+
+Each time you start it, t2 checks for a newer release and prints the command that updates the `t2` in the folder it runs from. When it starts in the background, it waits for the answer for up to a second, and otherwise says nothing. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
+
+To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
 
 ## Check the script first
 
@@ -77,6 +84,20 @@ sh install.sh
 ## macOS
 
 The release builds run on macOS 13 Ventura or later and need nothing else installed. The maintainer builds them on their own Mac, and the release workflow checks and signs them, so that signature doesn't prove that GitHub built them. To avoid relying on that, [build from source](development.md#build-from-source).
+
+macOS gives permissions to the app you start t2 from, such as Terminal, not to t2 itself. If you start t2 from another terminal app, that app needs them too. In System Settings, under Privacy & Security, allow it:
+
+- **Microphone**, to record. macOS asks the first time.
+- **Automation, for System Events**, to paste. macOS asks the first time.
+- **System & App Protection Override**, called Accessibility before macOS 27.3, to press Cmd + V for you. Add the app yourself and choose Override System Protections. Without it, `t2 --foreground` reports `not allowed to send keystrokes`, and the text is only on the clipboard. Apple's Terminal didn't need this on the Mac t2 was tested on.
+
+That last permission is a broad one: everything you run in that app can then control the Mac and see what you type. To avoid giving it to an app you use for other work, start t2 from Terminal. t2 then pastes into any app, and keeps running after you close Terminal.
+
+System Events, the part of macOS that presses the keys, appears to remember a refusal until it quits, about 5 minutes after its last use, and to apply it to other apps as well. So after a refusal, pasting can fail even from an app that has the permission. Allow the app you use, then make System Events start again and dictate once more:
+
+```sh
+killall "System Events"
+```
 
 ## Linux
 
@@ -96,7 +117,7 @@ For example, on Ubuntu with X11:
 sudo apt install pulseaudio-utils xclip xdotool
 ```
 
-t2 prints a warning at startup if a clipboard or paste tool is missing, or if the sound server has no microphone.
+At startup, t2 warns about missing clipboard or paste tools, or a sound server with no microphone.
 
 ### Wayland and the input group
 
@@ -108,6 +129,6 @@ sudo usermod -aG input $USER
 
 Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do.
 
-If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 says so at startup and still waits. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits, and says so when it starts. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
 
 t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.

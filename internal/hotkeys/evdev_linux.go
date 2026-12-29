@@ -121,6 +121,18 @@ func (k *evdevKeyboard) source() string {
 	return fmt.Sprintf("/dev/input (%d keyboard device(s))", len(k.keyboardsByPath))
 }
 
+func (k *evdevKeyboard) limitation() string {
+	k.mu.Lock()
+	connected := len(k.keyboardsByPath) > 0
+	k.mu.Unlock()
+	if connected {
+		return ""
+	}
+	return readingThrough(k.source())
+}
+
+func (k *evdevKeyboard) lost() <-chan error { return nil }
+
 func deviceInode(path string) inode {
 	if fi, err := os.Stat(path); err == nil {
 		if st, ok := fi.Sys().(*syscall.Stat_t); ok {

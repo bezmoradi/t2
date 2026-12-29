@@ -1,6 +1,7 @@
 package hotkeys
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -21,6 +22,8 @@ const (
 	x11KeymapBytes  = x11KeycodeCount / 8
 )
 
+var errIncompleteKeymap = errors.New("the X server sent an incomplete key map")
+
 type x11Keyboard struct {
 	conn *xgb.Conn
 
@@ -30,6 +33,7 @@ type x11Keyboard struct {
 	isModifierKeycode  [x11KeycodeCount]bool
 
 	reportLostConnection sync.Once
+	lostConnection       chan error
 }
 
 func openX11() (*x11Keyboard, error) {
@@ -57,9 +61,10 @@ func openX11() (*x11Keyboard, error) {
 	}
 
 	k := &x11Keyboard{
-		conn:          conn,
-		shiftKeycodes: keycodesInRow(modifierRowShift),
-		ctrlKeycodes:  keycodesInRow(modifierRowControl),
+		conn:           conn,
+		shiftKeycodes:  keycodesInRow(modifierRowShift),
+		ctrlKeycodes:   keycodesInRow(modifierRowControl),
+		lostConnection: make(chan error, 1),
 	}
 	for row := modifierRowMod1; row <= modifierRowMod5; row++ {
 		k.altOrSuperKeycodes = append(k.altOrSuperKeycodes, keycodesInRow(row)...)
@@ -76,10 +81,19 @@ func openX11() (*x11Keyboard, error) {
 
 func (k *x11Keyboard) source() string { return "the X server (X11)" }
 
+func (k *x11Keyboard) limitation() string { return "" }
+
+func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }
+
 func (k *x11Keyboard) keysDown() ([]byte, bool) {
 	r, err := xproto.QueryKeymap(k.conn).Reply()
-	if err != nil || len(r.Keys) < x11KeymapBytes {
-		k.reportLostConnection.Do(func() { log.Printf("hotkey: lost the X server connection: %v", err) })
+	if err == nil && (r == nil || len(r.Keys) < x11KeymapBytes) {
+		err = errIncompleteKeymap
+	}
+	if err != nil {
+		k.reportLostConnection.Do(func() {
+			k.lostConnection <- fmt.Errorf("lost the X server connection, so t2 can't see the keys any more: %w", err)
+		})
 		return nil, false
 	}
 	return r.Keys, true

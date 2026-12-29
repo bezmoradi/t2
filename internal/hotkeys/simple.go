@@ -46,6 +46,10 @@ func (s *Manager) Start() error {
 
 func (s *Manager) Source() string { return keyboardSource() }
 
+func (s *Manager) Limitation() string { return keyboardLimitation() }
+
+func (s *Manager) Lost() <-chan error { return keyboardLost() }
+
 func (s *Manager) Stop() {
 	s.stopOnce.Do(func() { close(s.done) })
 }

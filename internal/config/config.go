@@ -11,7 +11,7 @@ const (
 	privateDirMode = 0o700
 )
 
-func configDir() (string, error) {
+func Dir() (string, error) {
 	usr, err := user.Current()
 	if err != nil {
 		return "", err
@@ -20,7 +20,7 @@ func configDir() (string, error) {
 }
 
 func EnsureConfigDir() (string, error) {
-	dir, err := configDir()
+	dir, err := Dir()
 	if err != nil {
 		return "", err
 	}

@@ -44,7 +44,7 @@ check_darwin_program() {
 	amd64) machine=x86_64 ;;
 	arm64) machine=arm64 ;;
 	esac
-	python3 scripts/macho-facts.py "$1" >"$work/facts" || fail "$name/t2 isn't a whole Mac program."
+	go run ./scripts/repocheck macho "$1" >"$work/facts" || fail "$name/t2 isn't a whole Mac program."
 	grep -qx "machine $machine" "$work/facts" || fail "$name/t2 isn't an $machine program."
 	grep -q '^library .*/AudioToolbox\.framework/' "$work/facts" || fail "$name/t2 doesn't link AudioToolbox, so it was built without cgo."
 	grep -qx 'macos 13\.0' "$work/facts" || fail "$name/t2 isn't built for macOS 13.0 and later."

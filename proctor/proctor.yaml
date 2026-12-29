@@ -24,6 +24,83 @@ drivers:
           step_env: [T2_NO_UPDATE_CHECK, WAYLAND_DISPLAY, DISPLAY, WSL_DISTRO_NAME, CI, GITHUB_ACTIONS]
           grace: 5s
           start: true
+        t2-background:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          step_env: [DISPLAY]
+          start: true
+        t2-background-with-stuck-paste:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: "/desk/stuck:/usr/bin" }
+          start: true
+        t2-background-without-xdotool:
+          program: /bin/sh
+          args: [-c, "cd /home/desk && exec /opt/t2/t2"]
+          kind: act
+          targets: [daemon]
+          fixed_env: { PATH: /opt/path-without-xdotool }
+          start: true
+        t2-background-on-second-display:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97" }
+          start: true
+        second-display:
+          program: /usr/bin/Xvfb
+          args: [":97", -screen, "0", 800x600x24, -nolisten, tcp, -noreset]
+          kind: act
+          targets: [daemon]
+          grace: 5s
+          start: true
+        second-display-pointer:
+          program: /usr/bin/xdotool
+          args: [getmouselocation]
+          kind: observe
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97" }
+        hold-keys-on-second-display:
+          program: /usr/bin/xdotool
+          args: [keydown, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+          fixed_env: { DISPLAY: ":97" }
+        noise-in-microphone:
+          program: /usr/bin/pacat
+          args: [--raw, --rate=16000, --channels=1, --latency-msec=20, -d, mic, /dev/urandom]
+          kind: act
+          targets: [microphone]
+          grace: 1s
+          start: true
+        t2-stop-twice:
+          program: /bin/sh
+          args: [-c, "/opt/t2/t2 stop & first=$!; /opt/t2/t2 stop; second=$?; wait \"$first\" && exit \"$second\""]
+          kind: act
+          targets: [daemon]
+        t2-working-folder:
+          program: /bin/sh
+          args: [-c, "readlink \"/proc/$(pgrep -f '^/[^ ]*/t2 background-daemon')/cwd\""]
+          kind: observe
+          targets: [daemon]
+        block-stop-socket:
+          program: /bin/mkdir
+          args: [-p, -m, "700", /home/desk/.config/t2/t2.sock]
+          kind: act
+          targets: [config]
+        t2-background-terminal:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          start: true
+          terminal: true
+        t2-stop:
+          program: /opt/t2/t2
+          args: [stop]
+          kind: act
+          targets: [daemon]
         t2-version:
           program: /opt/t2/t2
           args: [--version]
@@ -36,7 +113,7 @@ drivers:
           start: true
         t2-processes:
           program: /usr/bin/pgrep
-          args: [-c, -f, "^/[^ ]*/t2( -v)?$"]
+          args: [-c, -f, "^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$"]
           kind: observe
           targets: [daemon]
         engine-processes:
@@ -96,7 +173,7 @@ drivers:
           targets: [config]
         reset:
           program: /bin/sh
-          args: [-c, "t2='^/[^ ]*/t2( -v)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
+          args: [-c, "t2='^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
           kind: act
           targets: [config]
           destructive: true
@@ -148,7 +225,7 @@ drivers:
           targets: [input]
         t2-quiet:
           program: /opt/t2/t2
-          args: []
+          args: [--foreground]
           kind: act
           targets: [daemon]
           step_env: [T2_NO_UPDATE_CHECK]
@@ -344,9 +421,11 @@ relations:
   - act: { driver: desktop, target: display }
     shows:
       - { driver: desk, target: daemon }
+      - { driver: desk, target: sound }
   - act: { driver: desk, target: daemon }
     shows:
       - { driver: files, target: root/home }
+      - { driver: desktop, target: display/clipboard }
   - act: { driver: desk, target: entry }
     shows:
       - { driver: desktop, target: display/window/entry }

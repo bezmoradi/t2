@@ -133,7 +133,7 @@ func PasteOnce(text string, _ func(string)) error {
 	time.Sleep(clipboardSettleDelay)
 
 	if err := runWithoutCapturingOutput(xdotoolCtrlV, "", toolTimeout); err != nil {
-		return fmt.Errorf("paste keystroke failed (text is on the clipboard, press %s): %w", PasteKeys, err)
+		return fmt.Errorf("paste keystroke failed (%w, press %s): %w", ErrTextOnClipboard, PasteKeys, err)
 	}
 	return nil
 }
@@ -156,7 +156,7 @@ func copyThenType(text string) error {
 	case stoppedPartway && copyErr != nil:
 		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete; it could not be copied either: %w", typingTimeout.Round(time.Second), copyErr)
 	case stoppedPartway:
-		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete (the full text is on the clipboard, press %s)", typingTimeout.Round(time.Second), PasteKeys)
+		return fmt.Errorf("typing was stopped after %v, so the text may be incomplete (the full %w, press %s)", typingTimeout.Round(time.Second), ErrTextOnClipboard, PasteKeys)
 	case copyErr != nil:
 		return fmt.Errorf("could not type the text (%w), and %w", err, copyErr)
 	default:

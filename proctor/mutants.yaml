@@ -90,7 +90,7 @@
   killed_by: [HOT-002, HOT-003]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: " && !x11AnyDown(keys, m.altOrSuperKeycodes)"
+      find: " && !x11AnyDown(l.keys, l.modifierKeys.altOrSuperKeycodes)"
 - id: M-22
   title: only Alt rejects the hold, so Super with Ctrl+Shift records
   killed_by: [HOT-003]
@@ -686,3 +686,59 @@
     - file: internal/hotkeys/x11_linux.go
       find: "k.keyboardChanged.Store(true)"
       replace: "k.keyboardChanged.Store(false)"
+- id: M-130
+  title: a change of the keyboard map ends a hold whose Ctrl key it takes away
+  killed_by: [HOT-008]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "if !holdGoesOn && k.keyboardChanged.Swap(false) {"
+      replace: "if (holdGoesOn || !holdGoesOn) && k.keyboardChanged.Swap(false) {"
+- id: M-131
+  title: t2 takes over a keyboard map without Ctrl keys and hears nothing any more
+  killed_by: [HOT-009]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "if changed.haveCtrlAndShift() {"
+      replace: "if changed.haveCtrlAndShift() || !changed.haveCtrlAndShift() {"
+- id: M-132
+  title: a frozen X server keeps the microphone open
+  killed_by: [HOT-010]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "x11AnswerLimit = 5 * time.Second"
+      replace: "x11AnswerLimit = 5 * time.Hour"
+- id: M-133
+  title: a dictation is pasted into a frozen X server instead of waiting until it answers
+  killed_by: [HOT-010]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: " || errors.Is(look.err, errServerSilent)"
+      replace: " || errors.Is(look.err, errIncompleteKeymap)"
+- id: M-134
+  title: a hold is timed from before a look that waited, so one that freezes at once counts as a quick press
+  killed_by: [HOT-010]
+  edits:
+    - file: internal/hotkeys/simple.go
+      find: "\t\tisPressed := ctrlShiftDown()\n\t\tnow := time.Now()\n"
+      replace: "\t\tnow := time.Now()\n\t\tisPressed := ctrlShiftDown()\n"
+- id: M-135
+  title: a session whose X server is silent counts as alive, so a paste it never received counts as delivered
+  killed_by: [LIFE-017]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "\tfor errors.Is(err, errServerSilent) {\n\t\ttime.Sleep(pollInterval)\n\t\terr = k.look().err\n\t}\n"
+      replace: "\tif errors.Is(err, errServerSilent) {\n\t\treturn false\n\t}\n"
+- id: M-136
+  title: t2 waits without a limit for an X server that is frozen as it starts
+  killed_by: [LIFE-018]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "case <-time.After(x11AnswerLimit):"
+      replace: "case <-time.After(time.Hour):"
+- id: M-137
+  title: a t2 that starts while the X server is frozen stays without X11 for good
+  killed_by: [LIFE-018]
+  edits:
+    - file: internal/hotkeys/keys_linux.go
+      find: "if errors.Is(err, errServerSilent) {"
+      replace: "if errors.Is(err, errIncompleteKeymap) {"

@@ -126,12 +126,56 @@ drivers:
           args: [/desk/change-keyboard-map.py, "6000"]
           kind: act
           targets: [daemon]
-        make-caps-lock-control:
-          program: /usr/bin/setxkbmap
-          args: [-option, "ctrl:nocaps"]
+        second-display-clipboard:
+          program: /usr/bin/xclip
+          args: [-o, -selection, clipboard]
+          kind: observe
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97" }
+        t2-background-on-display-freezing-after-paste:
+          program: /opt/t2/t2
           kind: act
           targets: [daemon]
-        restore-caps-lock:
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/freezing-display-after-paste:/usr/bin" }
+          start: true
+        hold-keys-and-freeze-second-display:
+          program: /bin/sh
+          args: [/desk/freeze-during-hold.sh]
+          kind: act
+          targets: [daemon, microphone]
+          fixed_env: { DISPLAY: ":97" }
+        kill-second-display:
+          program: /usr/bin/pkill
+          args: [-KILL, -f, "^/usr/bin/Xvfb :97 "]
+          kind: act
+          targets: [daemon]
+          destructive: true
+        freeze-second-display:
+          program: /usr/bin/pkill
+          args: [-STOP, -f, "^/usr/bin/Xvfb :97 "]
+          kind: act
+          targets: [daemon]
+        thaw-second-display:
+          program: /usr/bin/pkill
+          args: [-CONT, -f, "^/usr/bin/Xvfb :97 "]
+          kind: act
+          targets: [daemon, microphone]
+        remove-control-keys:
+          program: /usr/bin/python3
+          args: [/desk/remove-control-keys.py]
+          kind: act
+          targets: [daemon]
+        release-left-ctrl-shift-keycodes:
+          program: /usr/bin/xdotool
+          args: [keyup, "37", keyup, "50"]
+          kind: act
+          targets: [daemon, microphone]
+        swap-caps-lock-and-control:
+          program: /usr/bin/setxkbmap
+          args: [-option, "ctrl:swapcaps"]
+          kind: act
+          targets: [daemon]
+        restore-keyboard-map:
           program: /usr/bin/setxkbmap
           args: [-option, ""]
           kind: act

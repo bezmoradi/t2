@@ -488,7 +488,7 @@ func (d *Daemon) soundFailure() {
 
 func (d *Daemon) waitKeysUp() (releasedInTime bool) {
 	deadline := time.Now().Add(keysUpTimeout)
-	for hotkeys.HotkeyDown() {
+	for hotkeys.HotkeyMayBeDown() {
 		if time.Now().After(deadline) {
 			return false
 		}

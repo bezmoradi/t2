@@ -491,7 +491,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: HOT-008
-    name: when Caps Lock becomes a Ctrl key during a hold, the hold goes on, and then Caps Lock with Shift dictates without a restart
+    name: when Caps Lock and Left Ctrl swap during a hold, the hold goes on until the keys are up, and then Caps Lock with Shift dictates without a restart
     steps:
       - id: clean-start
         do: desk.run
@@ -532,9 +532,9 @@ scenarios:
         with: { command: microphone-processes }
         eventually: { within: 5s, every: 100ms }
         expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
-      - id: make-caps-lock-control
+      - id: swap-caps-lock-and-control
         do: desk.run
-        with: { command: make-caps-lock-control }
+        with: { command: swap-caps-lock-and-control }
         expect: { equal: { $.exit_code: 0 } }
       - id: still-recording
         do: desk.run
@@ -543,7 +543,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
       - id: release
         do: desk.run
-        with: { command: release-keys }
+        with: { command: release-left-ctrl-shift-keycodes }
         expect: { equal: { $.exit_code: 0 } }
       - id: microphone-closed
         do: desk.run
@@ -583,13 +583,210 @@ scenarios:
         do: desk.run
         with: { command: release-caps-lock-shift }
         expect: { equal: { $.exit_code: 0 } }
-      - id: restore-caps-lock
+      - id: release-left-ctrl-shift
         do: desk.run
-        with: { command: restore-caps-lock }
+        with: { command: release-left-ctrl-shift-keycodes }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: restore-keyboard-map
+        do: desk.run
+        with: { command: restore-keyboard-map }
         expect: { equal: { $.exit_code: 0 } }
       - id: release-keys
         do: desk.run
         with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: HOT-009
+    name: when the keyboard map loses its Ctrl keys while t2 runs, the keys t2 knew still dictate
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Held ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: remove-control-keys
+        do: desk.run
+        with: { command: remove-control-keys }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-one-second
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: microphone-closed
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: pasted
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "✅ Pasted to active application\n   Held ${run.id}.\n" } }
+    cleanup:
+      - id: restore-keyboard-map
+        do: desk.run
+        with: { command: restore-keyboard-map }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-keys
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: HOT-010
+    name: when the X server freezes during a hold, the microphone closes, and once the server answers, t2 hears the keys again and delivers what was said
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "0 say Frozen ${run.id}.\n4000 say Thawed ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-second-display }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold-and-freeze
+        do: desk.run
+        timeout: 15s
+        with: { command: hold-keys-and-freeze-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: microphone-closed
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 9s, every: 200ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: still-running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stays-closed-while-frozen
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 22s, every: 1s }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: thaw
+        do: desk.run
+        with: { command: thaw-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording-again
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-one-second
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: microphone-closed-again
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: first-delivered
+        do: desk.run
+        with: { command: second-display-clipboard }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Frozen ${run.id}." } }
+      - id: second-delivered
+        do: desk.run
+        with: { command: second-display-clipboard }
+        eventually: { within: 15s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Thawed ${run.id}." } }
+    cleanup:
+      - id: thaw-again
+        do: desk.run
+        with: { command: thaw-second-display }
         expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run

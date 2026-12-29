@@ -1,6 +1,7 @@
 package hotkeys
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync/atomic"
@@ -8,6 +9,7 @@ import (
 
 type keyboard interface {
 	hotkeyDown() bool
+	hotkeyMayBeDown() bool
 	otherDown() bool
 	source() string
 	limitation() string
@@ -36,6 +38,9 @@ func openKeyboard() error {
 	var kb keyboard
 	if x11Session {
 		x, err := openX11()
+		if errors.Is(err, errServerSilent) {
+			return err
+		}
 		if err != nil {
 			e, evErr := openEvdev()
 			if evErr != nil {
@@ -97,7 +102,10 @@ func ctrlShiftDown() bool {
 	return kb != nil && kb.hotkeyDown()
 }
 
-func HotkeyDown() bool { return ctrlShiftDown() }
+func HotkeyMayBeDown() bool {
+	kb := currentKeyboard()
+	return kb != nil && kb.hotkeyMayBeDown()
+}
 
 func otherKeyDown() bool {
 	kb := currentKeyboard()

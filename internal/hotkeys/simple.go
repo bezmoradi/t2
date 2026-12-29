@@ -115,8 +115,8 @@ func (s *Manager) pollKeyState() {
 		case <-ticker.C:
 		}
 
-		now := time.Now()
 		isPressed := ctrlShiftDown()
+		now := time.Now()
 
 		switch {
 		case isPressed && !wasPressed:

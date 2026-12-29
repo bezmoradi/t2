@@ -2,4 +2,4 @@
 while /usr/bin/pgrep -f "^/usr/bin/xdotool keyup" >/dev/null; do
 	/usr/bin/sleep 0.05
 done
-exec /usr/bin/pkill -TERM -f "^/usr/bin/Xvfb :97 "
+exec /usr/bin/pkill "-$1" -f "^/usr/bin/Xvfb :97 "

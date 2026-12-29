@@ -1,0 +1,3 @@
+#!/bin/sh
+/usr/bin/xdotool "$@" || exit
+exec /bin/sh /desk/act-on-second-display.sh STOP

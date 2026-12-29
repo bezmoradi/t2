@@ -90,7 +90,7 @@
   killed_by: [HOT-002, HOT-003]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: " && !x11AnyDown(keys, k.altOrSuperKeycodes)"
+      find: " && !x11AnyDown(keys, m.altOrSuperKeycodes)"
 - id: M-22
   title: only Alt rejects the hold, so Super with Ctrl+Shift records
   killed_by: [HOT-003]
@@ -103,8 +103,8 @@
   killed_by: [HOT-004]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl),\n"
-      replace: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl)[:1],\n"
+      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
+      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
 - id: M-24
   title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
   killed_by: [HOT-005]
@@ -677,5 +677,12 @@
   killed_by: [HOT-007]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: "\tgo discardEventsUntilClosed(conn)\n"
-      replace: "\t_ = discardEventsUntilClosed\n"
+      find: "\tgo k.readEventsUntilClosed()\n"
+      replace: "\t_ = k.readEventsUntilClosed\n"
+- id: M-129
+  title: t2 keeps the Ctrl, Shift and Alt keys it read at the start after the keyboard map changes
+  killed_by: [HOT-008]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "k.keyboardChanged.Store(true)"
+      replace: "k.keyboardChanged.Store(false)"

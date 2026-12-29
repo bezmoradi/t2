@@ -126,6 +126,26 @@ drivers:
           args: [/desk/change-keyboard-map.py, "6000"]
           kind: act
           targets: [daemon]
+        make-caps-lock-control:
+          program: /usr/bin/setxkbmap
+          args: [-option, "ctrl:nocaps"]
+          kind: act
+          targets: [daemon]
+        restore-caps-lock:
+          program: /usr/bin/setxkbmap
+          args: [-option, ""]
+          kind: act
+          targets: [daemon]
+        hold-caps-lock-shift:
+          program: /usr/bin/xdotool
+          args: [keydown, "66", keydown, shift]
+          kind: act
+          targets: [daemon, microphone]
+        release-caps-lock-shift:
+          program: /usr/bin/xdotool
+          args: [keyup, "66", keyup, shift]
+          kind: act
+          targets: [daemon, microphone]
         compositor:
           program: /usr/bin/python3
           args: [/desk/compositor.py]

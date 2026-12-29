@@ -7,6 +7,7 @@ import (
 	"log"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -21,9 +22,14 @@ const (
 	x11FirstKeycode = 8
 	x11KeycodeCount = 256
 	x11KeymapBytes  = x11KeycodeCount / 8
+
+	x11AnswerLimit = 5 * time.Second
 )
 
-var errIncompleteKeymap = errors.New("the X server sent an incomplete key map")
+var (
+	errIncompleteKeymap = errors.New("the X server sent an incomplete key map")
+	errServerSilent     = errors.New("the X server doesn't answer")
+)
 
 type x11ModifierKeys struct {
 	ctrlKeycodes       []byte
@@ -32,11 +38,32 @@ type x11ModifierKeys struct {
 	isModifierKeycode  [x11KeycodeCount]bool
 }
 
+func (m *x11ModifierKeys) haveCtrlAndShift() bool {
+	return len(m.ctrlKeycodes) > 0 && len(m.shiftKeycodes) > 0
+}
+
+func (m *x11ModifierKeys) ctrlAndShiftDown(keys []byte) bool {
+	return x11AnyDown(keys, m.ctrlKeycodes) && x11AnyDown(keys, m.shiftKeycodes)
+}
+
+type x11Look struct {
+	keys         []byte
+	modifierKeys *x11ModifierKeys
+	err          error
+}
+
+func (l x11Look) hotkeyDown() bool {
+	return l.err == nil && l.modifierKeys.ctrlAndShiftDown(l.keys) && !x11AnyDown(l.keys, l.modifierKeys.altOrSuperKeycodes)
+}
+
 type x11Keyboard struct {
 	conn *xgb.Conn
 
-	modifierKeys    atomic.Pointer[x11ModifierKeys]
 	keyboardChanged atomic.Bool
+
+	oneLookAtATime sync.Mutex
+	unansweredLook chan x11Look
+	modifierKeys   *x11ModifierKeys
 
 	reportLostConnection sync.Once
 	lostConnection       chan error
@@ -57,11 +84,11 @@ func openX11() (*x11Keyboard, error) {
 		conn.Close()
 		return nil, err
 	}
-	if len(modifierKeys.ctrlKeycodes) == 0 || len(modifierKeys.shiftKeycodes) == 0 {
+	if !modifierKeys.haveCtrlAndShift() {
 		conn.Close()
 		return nil, fmt.Errorf("the X keyboard map has no Control or Shift key")
 	}
-	k.modifierKeys.Store(modifierKeys)
+	k.modifierKeys = modifierKeys
 	return k, nil
 }
 
@@ -113,46 +140,53 @@ func (k *x11Keyboard) limitation() string { return "" }
 func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }
 
 func (k *x11Keyboard) sessionEnded() bool {
-	_, connected := k.keysDown()
-	return !connected
+	err := k.look().err
+	return err != nil && !errors.Is(err, errServerSilent)
 }
 
-func (k *x11Keyboard) refreshModifierKeys() error {
-	if !k.keyboardChanged.Swap(false) {
-		return nil
+func (k *x11Keyboard) look() x11Look {
+	k.oneLookAtATime.Lock()
+	defer k.oneLookAtATime.Unlock()
+	if k.unansweredLook == nil {
+		answer := make(chan x11Look, 1)
+		k.unansweredLook = answer
+		go func() { answer <- k.askServer() }()
 	}
-	modifierKeys, err := readX11ModifierKeys(k.conn)
-	if err != nil {
-		return err
+	limit := time.NewTimer(x11AnswerLimit)
+	defer limit.Stop()
+	select {
+	case look := <-k.unansweredLook:
+		k.unansweredLook = nil
+		if look.err != nil {
+			k.reportLostConnection.Do(func() {
+				k.lostConnection <- fmt.Errorf("lost the X server connection, so t2 can't see the keys any more: %w", look.err)
+			})
+		}
+		return look
+	case <-limit.C:
+		return x11Look{err: errServerSilent}
 	}
-	k.modifierKeys.Store(modifierKeys)
-	return nil
 }
 
-func (k *x11Keyboard) queryKeymap() ([]byte, error) {
+func (k *x11Keyboard) askServer() x11Look {
 	r, err := xproto.QueryKeymap(k.conn).Reply()
 	if err != nil {
-		return nil, err
+		return x11Look{err: err}
 	}
 	if r == nil || len(r.Keys) < x11KeymapBytes {
-		return nil, errIncompleteKeymap
+		return x11Look{err: errIncompleteKeymap}
 	}
-	return r.Keys, nil
-}
-
-func (k *x11Keyboard) keysDown() ([]byte, bool) {
-	err := k.refreshModifierKeys()
-	var keys []byte
-	if err == nil {
-		keys, err = k.queryKeymap()
+	holdGoesOn := k.modifierKeys.ctrlAndShiftDown(r.Keys)
+	if !holdGoesOn && k.keyboardChanged.Swap(false) {
+		changed, err := readX11ModifierKeys(k.conn)
+		if err != nil {
+			return x11Look{err: err}
+		}
+		if changed.haveCtrlAndShift() {
+			k.modifierKeys = changed
+		}
 	}
-	if err != nil {
-		k.reportLostConnection.Do(func() {
-			k.lostConnection <- fmt.Errorf("lost the X server connection, so t2 can't see the keys any more: %w", err)
-		})
-		return nil, false
-	}
-	return keys, true
+	return x11Look{keys: r.Keys, modifierKeys: k.modifierKeys}
 }
 
 func x11Down(keys []byte, kc byte) bool { return keys[kc/8]&(1<<(kc%8)) != 0 }
@@ -167,19 +201,21 @@ func x11AnyDown(keys []byte, set []byte) bool {
 }
 
 func (k *x11Keyboard) hotkeyDown() bool {
-	keys, ok := k.keysDown()
-	m := k.modifierKeys.Load()
-	return ok && x11AnyDown(keys, m.ctrlKeycodes) && x11AnyDown(keys, m.shiftKeycodes) && !x11AnyDown(keys, m.altOrSuperKeycodes)
+	return k.look().hotkeyDown()
+}
+
+func (k *x11Keyboard) hotkeyMayBeDown() bool {
+	look := k.look()
+	return look.hotkeyDown() || errors.Is(look.err, errServerSilent)
 }
 
 func (k *x11Keyboard) otherDown() bool {
-	keys, ok := k.keysDown()
-	if !ok {
+	look := k.look()
+	if look.err != nil {
 		return false
 	}
-	m := k.modifierKeys.Load()
 	for kc := x11FirstKeycode; kc < x11KeycodeCount; kc++ {
-		if !m.isModifierKeycode[kc] && x11Down(keys, byte(kc)) {
+		if !look.modifierKeys.isModifierKeycode[kc] && x11Down(look.keys, byte(kc)) {
 			return true
 		}
 	}

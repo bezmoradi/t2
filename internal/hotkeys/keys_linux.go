@@ -8,6 +8,7 @@ import (
 
 type keyboard interface {
 	hotkeyDown() bool
+	hotkeyMayBeDown() bool
 	otherDown() bool
 	source() string
 	limitation() string
@@ -97,7 +98,10 @@ func ctrlShiftDown() bool {
 	return kb != nil && kb.hotkeyDown()
 }
 
-func HotkeyDown() bool { return ctrlShiftDown() }
+func HotkeyMayBeDown() bool {
+	kb := currentKeyboard()
+	return kb != nil && kb.hotkeyMayBeDown()
+}
 
 func otherKeyDown() bool {
 	kb := currentKeyboard()

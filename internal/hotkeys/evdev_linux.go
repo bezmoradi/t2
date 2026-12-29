@@ -224,6 +224,8 @@ func (k *evdevKeyboard) keysDownOnAnyKeyboard() keyBitmap {
 	return merged
 }
 
+func (k *evdevKeyboard) hotkeyMayBeDown() bool { return k.hotkeyDown() }
+
 func (k *evdevKeyboard) hotkeyDown() bool {
 	down := k.keysDownOnAnyKeyboard()
 	return down.anyOf(keyLeftCtrl, keyRightCtrl) &&

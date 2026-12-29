@@ -19,7 +19,7 @@ func ctrlShiftDown() bool {
 	return int(C.onlyCtrlShiftHeld()) == 1
 }
 
-func HotkeyDown() bool { return ctrlShiftDown() }
+func HotkeyMayBeDown() bool { return ctrlShiftDown() }
 
 func SessionEnded() bool { return false }
 

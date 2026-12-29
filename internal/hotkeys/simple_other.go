@@ -30,6 +30,6 @@ func (s *Manager) Source() string { return "" }
 func (s *Manager) Limitation() string { return "" }
 func (s *Manager) Lost() <-chan error { return nil }
 
-func HotkeyDown() bool { return false }
+func HotkeyMayBeDown() bool { return false }
 
 func SessionEnded() bool { return false }

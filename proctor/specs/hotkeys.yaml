@@ -756,7 +756,7 @@ scenarios:
       - id: stays-closed-while-frozen
         do: desk.run
         with: { command: microphone-processes }
-        consistently: { for: 12s, every: 1s }
+        consistently: { for: 22s, every: 1s }
         expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
       - id: thaw
         do: desk.run

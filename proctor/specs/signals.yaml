@@ -1302,7 +1302,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: SIG-017
-    name: under nohup, SIGHUP leaves t2 running
+    name: under nohup, SIGHUP leaves t2 running, and it still records
     steps:
       - id: clean-start
         do: desk.run
@@ -1326,6 +1326,29 @@ scenarios:
         on: daemon
         with: { signal: HUP }
         expect: { equal: { $.running: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: still-recording
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recorded
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
       - id: term
         do: desk.signal
         on: daemon
@@ -1340,6 +1363,87 @@ scenarios:
           contains: { $.stdout_text: "🛑 Shutting down..." }
           excludes: { $.stdout_text: "Exiting without waiting" }
     cleanup:
+      - id: release-keys
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: SIG-018
+    name: when the program that reads t2's output has ended, t2 stop still saves the hold in progress
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start-t2
+        do: desk.start
+        timeout: 30s
+        as: daemon
+        with: { command: t2-foreground-through-tee, env: { T2_NO_UPDATE_CHECK: "1" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { contains: { $.stdout_text: "Daemon Started" } }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-two-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: end-reader
+        do: desk.run
+        with: { command: end-tee }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-recording
+        do: desk.output
+        on: daemon
+        expect: { equal: { $.exited: false } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: stopped
+        do: desk.output
+        on: daemon
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exited: true } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+    cleanup:
+      - id: release
+        do: desk.run
+        with: { command: release-keys }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reset
         do: desk.run
         with: { command: reset }

@@ -69,14 +69,14 @@
   killed_by: [CAP-003]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.recordings.failed(rec)\n"
+      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.keepFailed(rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
 - id: M-14
   title: a recording with no transcript doesn't save the recording
   killed_by: [ENG-002]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
+      find: "\t\td.keepFailed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
       replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
 - id: M-20
   title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
@@ -524,8 +524,8 @@
   killed_by: [LIFE-002]
   edits:
     - file: internal/app/daemon.go
-      find: "textLost := deliveryErr != nil && !errors.Is(deliveryErr, clipboard.ErrTextOnClipboard)"
-      replace: "textLost := deliveryErr != nil"
+      find: "onClipboard := copied && !sessionEnded"
+      replace: "onClipboard := copied && sessionEnded"
 - id: M-107
   title: in the background, a failed dictation plays no failure sound
   killed_by: [LIFE-003]
@@ -593,7 +593,7 @@
   killed_by: [DIC-007]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.failed(rec)\n"
+      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.keepFailed(rec)\n"
       replace: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.shownToUser(rec)\n"
 - id: M-117
   title: bare t2 doesn't announce a newer release
@@ -609,3 +609,66 @@
     - file: cmd/t2/main.go
       find: "longestWaitForUpdateNotice = time.Second"
       replace: "longestWaitForUpdateNotice = time.Minute"
+- id: M-119
+  title: SIGHUP ends t2 at once
+  killed_by: [SIG-015, SIG-016]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tif !startedWithNohup {"
+      replace: "\tif startedWithNohup {"
+- id: M-120
+  title: a text that was on the clipboard of a lost X server counts as delivered
+  killed_by: [LIFE-011]
+  edits:
+    - file: internal/app/daemon.go
+      find: "onClipboard := copied && !sessionEnded"
+      replace: "onClipboard := copied"
+- id: M-121
+  title: t2 keeps running after the Wayland session ended
+  killed_by: [LIFE-012]
+  edits:
+    - file: internal/hotkeys/wayland_linux.go
+      find: "func (w waylandKeyboard) lost() <-chan error { return w.session.lost }"
+      replace: "func (w waylandKeyboard) lost() <-chan error { return nil }"
+- id: M-122
+  title: a text that was only copied counts as delivered although the X server is gone
+  killed_by: [LIFE-013]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if !errors.Is(err, clipboard.ErrCopiedOnly) || sessionEnded {"
+      replace: "if !errors.Is(err, clipboard.ErrCopiedOnly) {"
+- id: M-123
+  title: in the foreground, a transcript printed as the session ended counts as read
+  killed_by: [LIFE-014]
+  edits:
+    - file: internal/app/daemon.go
+      find: "printErr == nil && !sessionEnded"
+      replace: "printErr == nil"
+- id: M-124
+  title: t2 dies when it prints after the program that reads its output has ended
+  killed_by: [SIG-018]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\tsignal.Notify(failedPrintsDoNotEndT2, syscall.SIGPIPE)"
+      replace: "\tsignal.Reset(syscall.SIGPIPE)\n\tclose(failedPrintsDoNotEndT2)"
+- id: M-125
+  title: SIGHUP ends a t2 that nohup started
+  killed_by: [SIG-017]
+  edits:
+    - file: internal/app/daemon.go
+      find: "startedWithNohup := signal.Ignored(syscall.SIGHUP)"
+      replace: "startedWithNohup := false"
+- id: M-126
+  title: a paste counts as delivered although the session ended during it
+  killed_by: [LIFE-015]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if err == nil && sessionEnded {"
+      replace: "if err != nil && sessionEnded {"
+- id: M-127
+  title: when the session ended, a failed dictation is saved alone and the next one replaces it
+  killed_by: [LIFE-016]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\td.recordings.saveAllBeforeLeaving()\n\t}\n\td.recordings.failed(rec)"
+      replace: "\t\td.recordings.stayAfterAll()\n\t}\n\td.recordings.failed(rec)"

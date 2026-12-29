@@ -28,7 +28,7 @@ drivers:
           program: /opt/t2/t2
           kind: act
           targets: [daemon]
-          step_env: [DISPLAY]
+          step_env: [DISPLAY, WAYLAND_DISPLAY]
           start: true
         t2-background-with-stuck-paste:
           program: /opt/t2/t2
@@ -74,6 +74,72 @@ drivers:
           kind: act
           targets: [microphone]
           grace: 1s
+          start: true
+        release-keys-on-second-display:
+          program: /usr/bin/xdotool
+          args: [keyup, ctrl+shift]
+          kind: act
+          targets: [daemon, microphone]
+          fixed_env: { DISPLAY: ":97" }
+        t2-background-on-ending-display:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display:/usr/bin" }
+          start: true
+        t2-background-on-ending-display-without-xdotool:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display:/opt/path-without-xdotool" }
+          start: true
+        t2-background-on-display-ending-after-paste:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display-after-paste:/usr/bin" }
+          start: true
+        t2-foreground-on-ending-display:
+          program: /opt/t2/t2
+          args: [--foreground]
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display:/usr/bin" }
+          step_env: [T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        t2-foreground-through-tee:
+          program: /bin/sh
+          args: [-c, "/opt/t2/t2 --foreground | tee /dev/null"]
+          kind: act
+          targets: [daemon]
+          step_env: [T2_NO_UPDATE_CHECK]
+          grace: 5s
+          start: true
+        end-tee:
+          program: /usr/bin/pkill
+          args: [-x, tee]
+          kind: act
+          targets: [daemon]
+        compositor:
+          program: /usr/bin/python3
+          args: [/desk/compositor.py]
+          kind: act
+          targets: [daemon]
+          grace: 1s
+          start: true
+        compositor-socket:
+          program: /usr/bin/stat
+          args: [-c, "%F", /tmp/desk/runtime/wayland-9]
+          kind: observe
+          targets: [daemon]
+        t2-nohup:
+          program: /usr/bin/nohup
+          args: [/opt/t2/t2, --foreground]
+          kind: act
+          targets: [daemon]
+          step_env: [T2_NO_UPDATE_CHECK]
+          grace: 5s
           start: true
         t2-stop-twice:
           program: /bin/sh
@@ -173,7 +239,7 @@ drivers:
           targets: [config]
         reset:
           program: /bin/sh
-          args: [-c, "t2='^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
+          args: [-c, "t2='^/[^ ]*/t2( -v| --foreground| background-daemon( with-startup-pipe)?)?$'; while pgrep -f \"$t2\" >/dev/null; do pkill -KILL -f \"$t2\"; sleep 0.05; done; stuck='^/usr/bin/python3 /desk/stuck'; while pgrep -f \"$stuck\" >/dev/null; do pkill -KILL -f \"$stuck\"; sleep 0.05; done; rm -rf /home/desk/.config/t2 /home/desk/engine/script /home/desk/engine/started /home/desk/engine/finished"]
           kind: act
           targets: [config]
           destructive: true

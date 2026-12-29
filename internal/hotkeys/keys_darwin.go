@@ -21,6 +21,8 @@ func ctrlShiftDown() bool {
 
 func HotkeyDown() bool { return ctrlShiftDown() }
 
+func SessionEnded() bool { return false }
+
 func otherKeyDown() bool {
 	return int(C.anyNonModifierKeyDown()) == 1
 }

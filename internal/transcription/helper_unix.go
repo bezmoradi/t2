@@ -46,6 +46,7 @@ func RunHelper(args []string) error {
 }
 
 func readUntilT2Exits(from io.Reader, longestBytes int, pieces chan<- []byte) error {
+	defer close(pieces)
 	for {
 		pcm, err := readAudio(from, longestBytes)
 		t2HasExited := errors.Is(err, io.EOF)

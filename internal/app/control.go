@@ -16,6 +16,7 @@ import (
 const (
 	controlSocketName = "t2.sock"
 	controlIOTimeout  = time.Second
+	lastStopsWithin   = 100 * time.Millisecond
 	stopTimeout       = 45 * time.Second
 	stopRequest       = "t2 stop\n"
 	stopComplete      = "t2 stopped\n"
@@ -85,8 +86,12 @@ func removeStaleControlSocket(path string) error {
 }
 
 func (c *controlListener) close() (waiting []*net.UnixConn) {
+	if c.listener.SetDeadline(time.Now().Add(lastStopsWithin)) != nil {
+		_ = c.listener.Close()
+	}
+	waiting = <-c.accepted
 	_ = c.listener.Close()
-	return <-c.accepted
+	return waiting
 }
 
 func (c *controlListener) acceptStop() {

@@ -133,6 +133,8 @@ func (k *evdevKeyboard) limitation() string {
 
 func (k *evdevKeyboard) lost() <-chan error { return nil }
 
+func (k *evdevKeyboard) sessionEnded() bool { return false }
+
 func deviceInode(path string) inode {
 	if fi, err := os.Stat(path); err == nil {
 		if st, ok := fi.Sys().(*syscall.Stat_t); ok {

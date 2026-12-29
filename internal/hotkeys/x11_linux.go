@@ -85,6 +85,11 @@ func (k *x11Keyboard) limitation() string { return "" }
 
 func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }
 
+func (k *x11Keyboard) sessionEnded() bool {
+	_, connected := k.keysDown()
+	return !connected
+}
+
 func (k *x11Keyboard) keysDown() ([]byte, bool) {
 	r, err := xproto.QueryKeymap(k.conn).Reply()
 	if err == nil && (r == nil || len(r.Keys) < x11KeymapBytes) {

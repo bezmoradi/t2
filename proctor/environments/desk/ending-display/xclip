@@ -1,0 +1,3 @@
+#!/bin/sh
+/usr/bin/xclip "$@" || exit
+exec /bin/sh /desk/end-second-display.sh

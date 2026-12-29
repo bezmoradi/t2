@@ -76,8 +76,8 @@
   killed_by: [ENG-002]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
-      replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tkeysStillHeld"
+      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
+      replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
 - id: M-20
   title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
   killed_by: [HOT-001]
@@ -103,8 +103,8 @@
   killed_by: [HOT-004]
   edits:
     - file: internal/hotkeys/x11_linux.go
-      find: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl),\n"
-      replace: "\t\tshiftKeycodes: keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:  keycodesInRow(modifierRowControl)[:1],\n"
+      find: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift),\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl),\n"
+      replace: "\t\tshiftKeycodes:  keycodesInRow(modifierRowShift)[:1],\n\t\tctrlKeycodes:   keycodesInRow(modifierRowControl)[:1],\n"
 - id: M-24
   title: a result no longer waits for the one before it, so dictations are pasted in the order their transcripts arrive
   killed_by: [HOT-005]
@@ -255,9 +255,9 @@
   title: the update notice is printed twice
   killed_by: [UPD-001]
   edits:
-    - file: internal/version/checker.go
-      find: "_, _ = io.WriteString(w, notice)"
-      replace: "_, _ = io.WriteString(w, notice+notice)"
+    - file: cmd/t2/main.go
+      find: "\t\tfmt.Print(notice)\n\t\tif checked"
+      replace: "\t\tfmt.Print(notice + notice)\n\t\tif checked"
 - id: M-68
   title: startup no longer warns about the sound server or the clipboard tools
   killed_by: [ENV-001, ENV-002, ENV-003, ENV-005, ENV-006, KBD-001, KBD-002]
@@ -306,7 +306,7 @@
   title: holds play no beeps
   killed_by: [ENV-009]
   edits:
-    - file: internal/audio/beep_linux.go
+    - file: internal/audio/beep.go
       find: "func PlayBeep(beepType string) {\n"
       replace: "func PlayBeep(beepType string) {\n\tif true {\n\t\treturn\n\t}\n"
 - id: M-76
@@ -363,8 +363,8 @@
   killed_by: [DIC-006]
   edits:
     - file: internal/app/daemon.go
-      find: "\tcase transcribeErr != nil:\n"
-      replace: "\tcase false:\n"
+      find: "\tcase transcribeErr != nil:\n\t\tfmt.Printf("
+      replace: "\tcase false:\n\t\tfmt.Printf("
 - id: M-84
   title: a downloaded file is kept whatever its SHA-256
   killed_by: [SPF-003]
@@ -595,3 +595,17 @@
     - file: internal/app/daemon.go
       find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.failed(rec)\n"
       replace: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.shownToUser(rec)\n"
+- id: M-117
+  title: bare t2 doesn't announce a newer release
+  killed_by: [UPD-009]
+  edits:
+    - file: cmd/t2/main.go
+      find: "\t\t\tupdateNotice <- notice\n"
+      replace: "\t\t\tupdateNotice <- notice[:0]\n"
+- id: M-118
+  title: bare t2 holds the terminal until a slow answer about a newer release
+  killed_by: [UPD-010]
+  edits:
+    - file: cmd/t2/main.go
+      find: "longestWaitForUpdateNotice = time.Second"
+      replace: "longestWaitForUpdateNotice = time.Minute"

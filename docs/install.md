@@ -67,9 +67,9 @@ t2 stop
 t2
 ```
 
-In foreground mode, t2 checks for a newer release at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
+Each time you start it, t2 checks for a newer release and prints the command that updates the `t2` in the folder it runs from. When it starts in the background, it waits for the answer for up to a second, and otherwise says nothing. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
 
-To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
+To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
 
 ## Check the script first
 

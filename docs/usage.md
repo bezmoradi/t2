@@ -17,12 +17,12 @@ Start t2 with `t2` in a terminal in your desktop session. Hold Ctrl + Shift and 
 
 `t2` starts in the background. The command returns as soon as t2 listens for the keys, without waiting for the speech model to load, and you can close the terminal.
 
-- **Starting:** warnings, such as a missing tool, are printed before the command returns. If t2 can't start, the command says why and exits with an error.
+- **Starting:** warnings, such as a missing tool, and a newer release are printed before the command returns. If t2 can't start, the command says why and exits with an error.
 - **Stopping:** `t2 stop` works from any terminal. It returns once t2 has saved unfinished dictations and quit.
 - **Logging out on Linux with X11:** t2 saves unfinished dictations and quits when the X server goes away, with a low sound if it still can. Run `t2` again in the new session.
 - **Restarting the computer:** t2 doesn't start by itself. Run `t2` again.
 - **Updating:** the t2 that is running stays the old version until you restart it: run `t2 stop`, then `t2`.
-- **Output:** t2 writes no log and shows no transcripts. It doesn't announce new releases there either.
+- **Output:** t2 writes no log and shows no transcripts.
 
 You hear a sound when a recording starts and another when it stops. A third sound follows only when something is left for you to do.
 

@@ -639,3 +639,106 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-009
+    name: bare t2 announces a newer release before it returns the terminal
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: newer
+        do: github.respond
+        as: newer
+        with: { route: latest_release, answers: [{ json: { tag_name: v9.9.9, draft: false, prerelease: false } }], for: 2m }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: announced
+        do: desk.output
+        on: launcher
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background. Run t2 stop to stop it.\n\nT2 v9.9.9 is available (you have v1.7.0). To update:\n  curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh | T2_INSTALL_DIR='/opt/t2' sh\n" }
+      - id: one-request
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true } }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: UPD-010
+    name: bare t2 doesn't wait for a slow answer about a newer release
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: newer
+        do: github.respond
+        as: newer
+        with: { route: latest_release, answers: [{ json: { tag_name: v9.9.9, draft: false, prerelease: false }, delay: 4500ms }], for: 2m }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: returned-without-answer
+        do: desk.output
+        on: launcher
+        eventually: { within: 3s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0, $.stdout_text: "T2 Daemon Started in the background. Run t2 stop to stop it.\n" }
+      - id: one-request
+        do: github.received
+        with: { after: "${mark}", where: { $.route: latest_release } }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].fault": true } }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

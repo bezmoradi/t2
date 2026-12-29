@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -21,7 +22,10 @@ import (
 	"github.com/bezmoradi/t2/internal/version"
 )
 
-const detachedCommand = "background-daemon"
+const (
+	detachedCommand            = "background-daemon"
+	longestWaitForUpdateNotice = time.Second
+)
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == transcription.HelperCommand {
@@ -101,15 +105,27 @@ func main() {
 		if err := instanceLock.Close(); err != nil {
 			log.Fatal(err)
 		}
+		updateNotice := make(chan string, 1)
+		go func() {
+			notice, _ := version.UpdateNotice()
+			updateNotice <- notice
+		}()
 		if err := startDetached(); err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println("T2 Daemon Started in the background. Run t2 stop to stop it.")
+		select {
+		case notice := <-updateNotice:
+			fmt.Print(notice)
+		case <-time.After(longestWaitForUpdateNotice):
+		}
 		return
 	}
 
 	go func() {
-		if checked := version.NotifyIfOutdated(os.Stdout); checked && *verbose {
+		notice, checked := version.UpdateNotice()
+		fmt.Print(notice)
+		if checked && *verbose {
 			fmt.Println("   [v] update check finished")
 		}
 	}()

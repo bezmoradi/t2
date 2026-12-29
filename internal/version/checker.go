@@ -25,18 +25,16 @@ var updateCheckClient = &http.Client{Timeout: 5 * time.Second}
 
 var updateCheckOptOuts = []string{"T2_NO_UPDATE_CHECK", "CI", "GITHUB_ACTIONS"}
 
-func NotifyIfOutdated(w io.Writer) (checked bool) {
+func UpdateNotice() (notice string, checked bool) {
 	if !updateCheckWanted() {
-		return false
+		return "", false
 	}
 	latest := CheckVersion()
 	if latest == "" {
-		return true
+		return "", true
 	}
-	notice := fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n%sSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
-		latest, VERSION, updateInstructions(), UpdateMessage)
-	_, _ = io.WriteString(w, notice)
-	return true
+	return fmt.Sprintf("\nT2 %s is available (you have %s). To update:\n%sSet T2_NO_UPDATE_CHECK=1 to stop this check.\n%s\n",
+		latest, VERSION, updateInstructions(), UpdateMessage), true
 }
 
 func updateCheckWanted() bool {

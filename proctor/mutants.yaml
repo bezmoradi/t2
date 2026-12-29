@@ -69,14 +69,14 @@
   killed_by: [CAP-003]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.recordings.failed(rec)\n"
+      find: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n\t\td.keepFailed(rec)\n"
       replace: "\t\tfmt.Printf(\"⌨️  Another key was pressed %v into the recording - stopped without transcribing\\n\", rel.HeldFor.Round(100*time.Millisecond))\n"
 - id: M-14
   title: a recording with no transcript doesn't save the recording
   killed_by: [ENG-002]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\td.recordings.failed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
+      find: "\t\td.keepFailed(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
       replace: "\t\td.recordings.shownToUser(rec)\n\t\treturn\n\t}\n\n\tcomplete :="
 - id: M-20
   title: the poll that first sees Ctrl+Shift with another key already down is skipped, so the hold starts once that key comes up
@@ -593,7 +593,7 @@
   killed_by: [DIC-007]
   edits:
     - file: internal/app/daemon.go
-      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.failed(rec)\n"
+      find: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.keepFailed(rec)\n"
       replace: "\t\tfmt.Println(\"⚠️  The transcription stopped partway - text is incomplete\")\n\t\tfmt.Printf(\"   %s\\n\", errText(transcribeErr))\n\t\td.recordings.shownToUser(rec)\n"
 - id: M-117
   title: bare t2 doesn't announce a newer release
@@ -635,7 +635,7 @@
   killed_by: [LIFE-013]
   edits:
     - file: internal/app/daemon.go
-      find: "if !errors.Is(err, clipboard.ErrCopiedOnly) || hotkeys.SessionEnded() {"
+      find: "if !errors.Is(err, clipboard.ErrCopiedOnly) || sessionEnded {"
       replace: "if !errors.Is(err, clipboard.ErrCopiedOnly) {"
 - id: M-123
   title: in the foreground, a transcript printed as the session ended counts as read
@@ -658,3 +658,17 @@
     - file: internal/app/daemon.go
       find: "startedWithNohup := signal.Ignored(syscall.SIGHUP)"
       replace: "startedWithNohup := false"
+- id: M-126
+  title: a paste counts as delivered although the session ended during it
+  killed_by: [LIFE-015]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if err == nil && sessionEnded {"
+      replace: "if err != nil && sessionEnded {"
+- id: M-127
+  title: when the session ended, a failed dictation is saved alone and the next one replaces it
+  killed_by: [LIFE-016]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\td.recordings.saveAllBeforeLeaving()\n\t}\n\td.recordings.failed(rec)"
+      replace: "\t\td.recordings.stayAfterAll()\n\t}\n\td.recordings.failed(rec)"

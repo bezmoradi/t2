@@ -1016,3 +1016,210 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-015
+    name: when the X server goes away while the text is pasted, the recording is saved although the paste tool reports success
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-display-ending-after-paste }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-two-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: running-on-second-display
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-016
+    name: when the X server goes away while a second dictation waits, both recordings are saved
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "8000 say Waiting ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-ending-display-without-xdotool }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-three-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 3s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: running-on-second-display
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: release
+        do: desk.run
+        with: { command: release-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recorded
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: second-hold
+        do: desk.run
+        with: { command: hold-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: second-record-three-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 3s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: second-release
+        do: desk.run
+        with: { command: release-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-still-transcribing
+        do: desk.run
+        with: { command: engine-received }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.started: 1, $.stdout_json.finished: 0 }
+          contains: { $.stdout_json.script: "${run.id}" }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 40s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 192044 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

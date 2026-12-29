@@ -337,7 +337,7 @@ func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Out
 			return
 		}
 		fmt.Printf("⌨️  Another key was pressed %v into the recording - stopped without transcribing\n", rel.HeldFor.Round(100*time.Millisecond))
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 		return
 
 	case rel.HeldFor < quickPressThreshold:
@@ -380,7 +380,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		} else {
 			fmt.Println("❌ No words were recognized")
 		}
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 		return
 	}
 
@@ -404,8 +404,13 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	}
 
 	delivered := "Pasted"
-	if err := clipboard.PasteOnce(text, d.pasteTrace()); err != nil {
-		if !errors.Is(err, clipboard.ErrCopiedOnly) || hotkeys.SessionEnded() {
+	err := clipboard.PasteOnce(text, d.pasteTrace())
+	sessionEnded := hotkeys.SessionEnded()
+	if err == nil && sessionEnded {
+		err = errors.New("the session ended, so the text may not have arrived")
+	}
+	if err != nil {
+		if !errors.Is(err, clipboard.ErrCopiedOnly) || sessionEnded {
 			fmt.Printf("❌ Paste failed: %v\n", err)
 			_, printErr := fmt.Printf("   Transcript: %s\n", text)
 			d.settlePrintedTranscript(rec, err, transcribeErr, printErr, outcome)
@@ -418,11 +423,11 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	case transcribeErr != nil:
 		fmt.Printf("⚠️  %s, but the transcription stopped partway - text is incomplete\n", delivered)
 		fmt.Printf("   %s\n", errText(transcribeErr))
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 	case outcome.Err != nil:
 		fmt.Printf("⚠️  %s, but recording stopped early - text may be incomplete\n", delivered)
 		fmt.Printf("   %s\n", errText(outcome.Err))
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 	case outcome.Overflows > 0:
 		fmt.Printf("⚠️  %s, but %d audio chunk(s) were dropped - text may have gaps\n", delivered, outcome.Overflows)
 		d.recordings.shownToUser(rec)
@@ -444,12 +449,12 @@ func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr, transcribe
 	case transcribeErr != nil:
 		fmt.Println("⚠️  The transcription stopped partway - text is incomplete")
 		fmt.Printf("   %s\n", errText(transcribeErr))
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 		return
 	case outcome.Err != nil:
 		fmt.Println("⚠️  Recording stopped early - text may be incomplete")
 		fmt.Printf("   %s\n", errText(outcome.Err))
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 		return
 	}
 
@@ -462,10 +467,17 @@ func (d *Daemon) settlePrintedTranscript(rec *recording, deliveryErr, transcribe
 	onClipboard := copied && !sessionEnded
 	readableInTerminal := !d.background && printErr == nil && !sessionEnded
 	if !onClipboard && !readableInTerminal {
-		d.recordings.failed(rec)
+		d.keepFailed(rec)
 		return
 	}
 	d.recordings.shownToUser(rec)
+}
+
+func (d *Daemon) keepFailed(rec *recording) {
+	if hotkeys.SessionEnded() {
+		d.recordings.saveAllBeforeLeaving()
+	}
+	d.recordings.failed(rec)
 }
 
 func (d *Daemon) soundFailure() {

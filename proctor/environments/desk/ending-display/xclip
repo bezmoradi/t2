@@ -1,6 +1,3 @@
 #!/bin/sh
 /usr/bin/xclip "$@" || exit
-while /usr/bin/pgrep -x xdotool >/dev/null; do
-	/usr/bin/sleep 0.05
-done
-exec /usr/bin/pkill -TERM -f "^/usr/bin/Xvfb :97 "
+exec /bin/sh /desk/end-second-display.sh

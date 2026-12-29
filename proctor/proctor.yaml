@@ -93,6 +93,12 @@ drivers:
           targets: [daemon]
           fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display:/opt/path-without-xdotool" }
           start: true
+        t2-background-on-display-ending-after-paste:
+          program: /opt/t2/t2
+          kind: act
+          targets: [daemon]
+          fixed_env: { DISPLAY: ":97", PATH: "/desk/ending-display-after-paste:/usr/bin" }
+          start: true
         t2-foreground-on-ending-display:
           program: /opt/t2/t2
           args: [--foreground]

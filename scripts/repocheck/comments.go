@@ -198,8 +198,12 @@ func lineOfInvalidText(content []byte) int {
 
 func readAll(read reader, text string) (violations []violation) {
 	defer func() {
-		if problem, stopped := recover().(unreadable); stopped {
+		switch problem := recover().(type) {
+		case nil:
+		case unreadable:
 			violations = []violation{{problem.line, "can't be read: " + problem.reason}}
+		default:
+			panic(problem)
 		}
 	}()
 	violations = read(text)

@@ -66,6 +66,27 @@ type eventFilters struct {
 	Types          *oneOrMore
 }
 
+func (f *eventFilters) UnmarshalJSON(content []byte) error {
+	type plain eventFilters
+	if err := refuseEmptyFields(content); err != nil {
+		return err
+	}
+	return json.Unmarshal(content, (*plain)(f))
+}
+
+func refuseEmptyFields(content []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(content, &fields); err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if string(fields[name]) == "null" {
+			return fmt.Errorf("%q has no value", name)
+		}
+	}
+	return nil
+}
+
 type workflowTriggers map[string]json.RawMessage
 
 func (t *workflowTriggers) UnmarshalJSON(content []byte) error {
@@ -86,6 +107,17 @@ type workflowJob struct {
 	Needs    oneOrMore
 	Uses     string
 	Strategy json.RawMessage
+}
+
+func (j *workflowJob) UnmarshalJSON(content []byte) error {
+	type plain workflowJob
+	if string(content) == "null" {
+		return errors.New("a job is empty")
+	}
+	if err := refuseEmptyFields(content); err != nil {
+		return err
+	}
+	return json.Unmarshal(content, (*plain)(j))
 }
 
 type workflow struct {

@@ -70,6 +70,19 @@ func scenariosIn(file string) ([]specScenario, error) {
 	if err := readJSONFile(file, &specification); err != nil {
 		return nil, err
 	}
+	for i, scenario := range specification.Scenarios {
+		if scenario.ID == "" || len(scenario.Steps) == 0 {
+			return nil, fmt.Errorf("%s: scenario %d has no id or no steps", filepath.Base(file), i+1)
+		}
+		for j, step := range scenario.Steps {
+			if step.ID == "" || step.Do == "" {
+				return nil, fmt.Errorf("%s: step %d of %s has no id or no do", filepath.Base(file), j+1, scenario.ID)
+			}
+			if step.startsT2() && step.As == "" {
+				return nil, fmt.Errorf("%s: step %s of %s starts t2 without a name in as", filepath.Base(file), step.ID, scenario.ID)
+			}
+		}
+	}
 	return specification.Scenarios, nil
 }
 

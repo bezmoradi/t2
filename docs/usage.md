@@ -19,16 +19,19 @@ Start t2 with `t2` in a terminal in your desktop session. Hold Ctrl + Shift and 
 
 - **Starting:** warnings, such as a missing tool, are printed before the command returns. If t2 can't start, the command says why and exits with an error.
 - **Stopping:** `t2 stop` works from any terminal. It returns once t2 has saved unfinished dictations and quit.
+- **Logging out on Linux with X11:** t2 saves unfinished dictations and quits when the X server goes away, with a low sound if it still can. Run `t2` again in the new session.
 - **Restarting the computer:** t2 doesn't start by itself. Run `t2` again.
 - **Updating:** the t2 that is running stays the old version until you restart it: run `t2 stop`, then `t2`.
 - **Output:** t2 writes no log and shows no transcripts. It doesn't announce new releases there either.
 
-You hear a sound when a recording starts and another when it stops. **A low third sound means the text didn't arrive complete in your app**, or that t2 couldn't record at all:
+You hear a sound when a recording starts and another when it stops. A third sound follows only when something is left for you to do.
+
+**A high third sound means the text is copied and ready to paste:** press Cmd + V, or Ctrl + V on Linux. Where t2 can only copy the text, as on GNOME and KDE Plasma under Wayland, you hear it after every dictation.
+
+**A low third sound means that something went wrong:** the text didn't arrive complete in your app, the microphone heard nothing, or t2 couldn't record at all.
 
 1. Press Cmd + V, or Ctrl + V on Linux. The text is usually on the clipboard.
 2. If it isn't, run `t2 stop` and then `t2 --foreground`, dictate again, and read what t2 prints. The audio may be in the [saved recording](#dictating).
-
-Where t2 can only copy the text, as on GNOME and KDE Plasma under Wayland, you hear that sound after every dictation: it means that the text is ready to paste.
 
 To keep t2 in the terminal, as versions before v1.7.0 did, run `t2 --foreground`. A script or service that starts t2 and expects it to keep running needs that option.
 

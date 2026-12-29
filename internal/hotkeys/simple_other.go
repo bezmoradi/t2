@@ -27,4 +27,7 @@ func (s *Manager) Stop()          {}
 func (s *Manager) Listen()        {}
 func (s *Manager) Source() string { return "" }
 
+func (s *Manager) Limitation() string { return "" }
+func (s *Manager) Lost() <-chan error { return nil }
+
 func HotkeyDown() bool { return false }

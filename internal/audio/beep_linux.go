@@ -15,35 +15,36 @@ const (
 	startToneHz    = 880
 	stopToneHz     = 587
 	failureToneHz  = 220
+	copiedToneHz   = 1319
 	toneLength     = 80 * time.Millisecond
-	failureLength  = 400 * time.Millisecond
+	resultLength   = 400 * time.Millisecond
 	toneFade       = 5 * time.Millisecond
 	toneVolume     = 0.25
 )
 
-func PlayBeep(beepType string) {
+func beepCommand(beepType string) *exec.Cmd {
 	pcm := startTone()
 	switch beepType {
 	case "stop":
 		pcm = stopTone()
 	case "failure":
 		pcm = failureTone()
+	case "copied":
+		pcm = copiedTone()
 	}
 
 	cmd := exec.Command("pacat", "--playback", "--raw", "--format=s16le",
 		fmt.Sprintf("--rate=%d", toneSampleRate), "--channels=1", "--client-name=t2", "--stream-name=Beep")
 	cmd.Stdin = bytes.NewReader(pcm)
 	cmd.SysProcAttr = killedWithT2()
-	if err := cmd.Start(); err != nil {
-		return
-	}
-	go func() { _ = cmd.Wait() }()
+	return cmd
 }
 
 var (
 	startTone   = sync.OnceValue(func() []byte { return fadedSineS16LE(startToneHz, toneLength) })
 	stopTone    = sync.OnceValue(func() []byte { return fadedSineS16LE(stopToneHz, toneLength) })
-	failureTone = sync.OnceValue(func() []byte { return fadedSineS16LE(failureToneHz, failureLength) })
+	failureTone = sync.OnceValue(func() []byte { return fadedSineS16LE(failureToneHz, resultLength) })
+	copiedTone  = sync.OnceValue(func() []byte { return fadedSineS16LE(copiedToneHz, resultLength) })
 )
 
 func fadedSineS16LE(hz float64, length time.Duration) []byte {

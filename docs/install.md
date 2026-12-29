@@ -129,6 +129,6 @@ sudo usermod -aG input $USER
 
 Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do.
 
-If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits. `t2 --foreground` shows which it found. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits, and says so when it starts. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
 
 t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.

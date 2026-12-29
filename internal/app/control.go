@@ -21,18 +21,24 @@ const (
 	stopComplete      = "t2 stopped\n"
 )
 
+const longestSocketPath = len(syscall.RawSockaddrUnix{}.Path) - 1
+
 func controlPath() (string, error) {
 	dir, err := config.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, controlSocketName), nil
+	path := filepath.Join(dir, controlSocketName)
+	if len(path) > longestSocketPath {
+		return "", fmt.Errorf("the path %s has %d bytes, and this system allows %d for a socket: t2 needs a home folder with a shorter path", path, len(path), longestSocketPath)
+	}
+	return path, nil
 }
 
 type controlListener struct {
-	listener *net.UnixListener
-	requests chan *net.UnixConn
-	closed   chan struct{}
+	listener      *net.UnixListener
+	stopRequested chan struct{}
+	accepted      chan []*net.UnixConn
 }
 
 func listenForStop() (*controlListener, error) {
@@ -51,7 +57,7 @@ func listenForStop() (*controlListener, error) {
 		_ = listener.Close()
 		return nil, err
 	}
-	c := &controlListener{listener: listener, requests: make(chan *net.UnixConn), closed: make(chan struct{})}
+	c := &controlListener{listener: listener, stopRequested: make(chan struct{}), accepted: make(chan []*net.UnixConn, 1)}
 	go c.acceptStop()
 	return c, nil
 }
@@ -78,25 +84,27 @@ func removeStaleControlSocket(path string) error {
 	return os.Remove(path)
 }
 
-func (c *controlListener) close() {
-	close(c.closed)
+func (c *controlListener) close() (waiting []*net.UnixConn) {
 	_ = c.listener.Close()
+	return <-c.accepted
 }
 
 func (c *controlListener) acceptStop() {
+	var waiting []*net.UnixConn
+	defer func() { c.accepted <- waiting }()
 	for {
 		conn, err := c.listener.AcceptUnix()
 		if err != nil {
 			return
 		}
-		if conn.SetReadDeadline(time.Now().Add(controlIOTimeout)) == nil && readControlMessage(conn, stopRequest) == nil {
-			select {
-			case c.requests <- conn:
-				return
-			case <-c.closed:
-			}
+		if conn.SetReadDeadline(time.Now().Add(controlIOTimeout)) != nil || readControlMessage(conn, stopRequest) != nil {
+			_ = conn.Close()
+			continue
 		}
-		_ = conn.Close()
+		waiting = append(waiting, conn)
+		if len(waiting) == 1 {
+			close(c.stopRequested)
+		}
 	}
 }
 
@@ -111,10 +119,12 @@ func readControlMessage(conn net.Conn, expected string) error {
 	return nil
 }
 
-func confirmStopped(conn *net.UnixConn) {
-	defer func() { _ = conn.Close() }()
-	if conn.SetWriteDeadline(time.Now().Add(controlIOTimeout)) == nil {
-		_, _ = io.WriteString(conn, stopComplete)
+func answerStops(waiting []*net.UnixConn, finishedCleanly bool) {
+	for _, conn := range waiting {
+		if finishedCleanly && conn.SetWriteDeadline(time.Now().Add(controlIOTimeout)) == nil {
+			_, _ = io.WriteString(conn, stopComplete)
+		}
+		_ = conn.Close()
 	}
 }
 

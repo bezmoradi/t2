@@ -332,3 +332,344 @@ scenarios:
         do: desk.run
         with: { command: reset }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-006
+    name: in the background, a hold in which the microphone heard nothing plays the third sound
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: listen
+        do: desk.start
+        timeout: 30s
+        as: sound
+        with: { command: sound-events }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: hold-in-silence
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }] }
+        expect:
+          equal: { $.keys: 3 }
+          at_least: { $.duration_ms: 1500 }
+      - id: three-sounds
+        do: desk.output
+        on: sound
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: "(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*(?:Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*){3}" }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-007
+    name: when the X server goes away, the background t2 plays a sound and quits, so t2 can start again
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: listen
+        do: desk.start
+        timeout: 30s
+        as: sound
+        with: { command: sound-events }
+        expect: { equal: { $.started: true } }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-second-display }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: running-on-second-display
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: end-second-display
+        do: desk.signal
+        on: screen
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 10s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: one-sound
+        do: desk.output
+        on: sound
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: "(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*(?:Event 'new' on sink-input #[0-9]+\n(?:Event '(?:change|remove)' on [a-z-]+ #[0-9]+\n|Event 'new' on (?:client|source-output|sink|source|module|card|server) #[0-9]+\n)*){1}" }
+      - id: start-again
+        do: desk.start
+        as: next
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: started-again
+        do: desk.output
+        on: next
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-008
+    name: when the X server goes away during a hold, the recording is saved before t2 quits
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: no-second-display
+        do: desk.run
+        with: { command: second-display-pointer }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Can't open display" }
+      - id: second-display
+        do: desk.start
+        as: screen
+        with: { command: second-display }
+        expect: { equal: { $.started: true } }
+      - id: second-display-ready
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background-on-second-display }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: microphone-idle
+        do: desk.run
+        with: { command: microphone-processes }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: noise
+        do: desk.start
+        as: noise
+        with: { command: noise-in-microphone }
+        expect: { equal: { $.started: true } }
+      - id: hold
+        do: desk.run
+        with: { command: hold-keys-on-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recording
+        do: desk.run
+        with: { command: microphone-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: record-two-seconds
+        do: desk.run
+        with: { command: microphone-processes }
+        consistently: { for: 2s, every: 250ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: running-on-second-display
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: end-second-display
+        do: desk.signal
+        on: screen
+        with: { signal: TERM }
+        expect: { equal: { $.running: true } }
+      - id: quit
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: saved
+        do: files.read
+        with: { root: home, path: .config/t2/last-recording.wav }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          at_least: { $.size: 32044 }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-009
+    name: bare t2 prints why X11 isn't used and that no keyboard is connected before it returns
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background, env: { DISPLAY: ":98" } }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: "⚠️  Reading the keys through /dev/input, but this machine has no input devices: .* X11 isn't used: cannot connect to the X server: .*\nT2 Daemon Started in the background.*\n" }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\n" } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: LIFE-010
+    name: two t2 stop commands at once both wait for the shutdown and succeed
+    steps:
+      - id: clean-start
+        do: desk.run
+        with: { command: config-state }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "No such file or directory" }
+      - id: script
+        do: desk.run
+        with: { command: script-engine, stdin: "3000 say Slow ${run.id}.\n" }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: desk.start
+        as: launcher
+        with: { command: t2-background }
+        expect: { equal: { $.started: true } }
+      - id: returned
+        do: desk.output
+        on: launcher
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
+      - id: dictate
+        do: desktop.keys
+        timeout: 30s
+        with: { keys: [{ down: ctrl+shift }, { wait_ms: 1500 }, { up: ctrl+shift }], audio: { file: sounds/speech.wav } }
+        expect: { at_least: { $.duration_ms: 1500, $.audio_ms: 1000 } }
+      - id: running
+        do: desk.run
+        with: { command: t2-processes }
+        expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
+      - id: stop-twice
+        do: desk.run
+        timeout: 50s
+        with: { command: t2-stop-twice }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "t2 stopped\nt2 stopped\n" } }
+      - id: clipboard
+        do: desktop.clipboard
+        with: {}
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.text: "Slow ${run.id}." } }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+    cleanup:
+      - id: reset
+        do: desk.run
+        with: { command: reset }
+        expect: { equal: { $.exit_code: 0 } }

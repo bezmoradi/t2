@@ -6,20 +6,19 @@ const (
 	startSound   = "/System/Library/Sounds/Tink.aiff"
 	stopSound    = "/System/Library/Sounds/Pop.aiff"
 	failureSound = "/System/Library/Sounds/Basso.aiff"
+	copiedSound  = "/System/Library/Sounds/Glass.aiff"
 )
 
-func PlayBeep(beepType string) {
+func beepCommand(beepType string) *exec.Cmd {
 	sound := startSound
 	switch beepType {
 	case "stop":
 		sound = stopSound
 	case "failure":
 		sound = failureSound
+	case "copied":
+		sound = copiedSound
 	}
 
-	cmd := exec.Command("afplay", sound)
-	if err := cmd.Start(); err != nil {
-		return
-	}
-	go func() { _ = cmd.Wait() }()
+	return exec.Command("afplay", sound)
 }

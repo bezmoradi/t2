@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/signal"
 	"strconv"
@@ -124,16 +123,18 @@ func (d *Daemon) Run(lock *os.File, ready func(warnings []string) error) error {
 	if err != nil {
 		return fmt.Errorf("failed to open the stop socket: %w", err)
 	}
-	var stopping *net.UnixConn
+	finishedCleanly := true
 	defer func() {
-		control.close()
+		waiting := control.close()
 		lock.Close()
-		if stopping != nil {
-			confirmStopped(stopping)
-		}
+		answerStops(waiting, finishedCleanly)
 	}()
 	if ready != nil {
-		if err := ready(warnings); err != nil {
+		told := warnings
+		if why := d.hotkeys.Limitation(); why != "" {
+			told = append([]string{why}, warnings...)
+		}
+		if err := ready(told); err != nil {
 			return err
 		}
 	}
@@ -154,7 +155,7 @@ func (d *Daemon) Run(lock *os.File, ready func(warnings []string) error) error {
 		d.hotkeys.Listen()
 	}()
 
-	stopping = d.waitForShutdown(signals, control.requests)
+	keyboardLost := d.waitForShutdown(signals, control.stopRequested)
 	fmt.Println("\n🛑 Shutting down...")
 
 	cleaned := make(chan struct{})
@@ -167,29 +168,30 @@ func (d *Daemon) Run(lock *os.File, ready func(warnings []string) error) error {
 	case <-signals:
 		fmt.Println("🛑 Exiting without waiting")
 		d.recordings.saveAllOnTheWayOut()
-		if stopping != nil {
-			_ = stopping.Close()
-			stopping = nil
-		}
+		finishedCleanly = false
 	}
 	d.recordings.allowNoMoreChanges()
 
-	return nil
+	return keyboardLost
 }
 
-func (d *Daemon) waitForShutdown(signals <-chan os.Signal, stops <-chan *net.UnixConn) *net.UnixConn {
+func (d *Daemon) waitForShutdown(signals <-chan os.Signal, stopRequested <-chan struct{}) (keyboardLost error) {
 	for {
 		select {
-		case conn := <-stops:
-			return conn
+		case <-stopRequested:
+			return nil
 		case <-signals:
 			return nil
+		case err := <-d.hotkeys.Lost():
+			return err
 		case <-d.restartRequested:
 			select {
-			case conn := <-stops:
-				return conn
+			case <-stopRequested:
+				return nil
 			case <-signals:
 				return nil
+			case err := <-d.hotkeys.Lost():
+				return err
 			default:
 				d.restartProcess()
 			}
@@ -344,6 +346,7 @@ func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Out
 	case !heardSpeech(outcome):
 		fmt.Printf("🔇 No speech detected - skipped (level %.0f, threshold %.0f)\n",
 			outcome.MaxRMS, audio.SilenceThreshold)
+		d.soundFailure()
 		return
 	}
 
@@ -357,10 +360,10 @@ func (d *Daemon) conclude(rec *recording, rel hotkeys.Release, outcome audio.Out
 }
 
 func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcome audio.Outcome, capped bool) {
-	arrivedComplete := false
+	resultSound := "failure"
 	defer func() {
-		if !arrivedComplete {
-			d.soundFailure()
+		if d.background && resultSound != "" {
+			audio.PlayBeep(resultSound)
 		}
 	}()
 
@@ -375,6 +378,7 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 		return
 	}
 
+	complete := transcribeErr == nil && outcome.Err == nil
 	keysStillHeld := capped || !d.waitKeysUp()
 	if keysStillHeld {
 		copyErr := clipboard.CopyText(text)
@@ -386,6 +390,9 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 			fmt.Printf("📋 Copied to the clipboard - the keys were still held, so it was not pasted. Press %s to paste\n", clipboard.PasteKeys)
 		}
 		fmt.Printf("   %s\n", text)
+		if copyErr == nil && complete {
+			resultSound = "copied"
+		}
 		d.settlePrintedTranscript(rec, copyErr, transcribeErr, outcome.Err)
 		return
 	}
@@ -416,10 +423,11 @@ func (d *Daemon) report(rec *recording, text string, transcribeErr error, outcom
 	case delivered == "Copied":
 		fmt.Printf("📋 Copied to the clipboard - press %s to paste\n", clipboard.PasteKeys)
 		d.recordings.delivered(rec)
+		resultSound = "copied"
 	default:
 		fmt.Println("✅ Pasted to active application")
 		d.recordings.delivered(rec)
-		arrivedComplete = true
+		resultSound = ""
 	}
 
 	fmt.Printf("   %s\n", text)

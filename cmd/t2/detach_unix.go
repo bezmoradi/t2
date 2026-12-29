@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/t2/internal/app"
+	"github.com/bezmoradi/t2/internal/audio"
 	"github.com/bezmoradi/t2/internal/hotkeys"
 	"github.com/bezmoradi/t2/internal/speechfiles"
 	"github.com/bezmoradi/t2/internal/transcription"
@@ -77,18 +78,26 @@ func startDetached() error {
 
 func runDetached() (err error) {
 	var ready func([]string) error
+	launcherIsWaiting := false
+	defer func() {
+		if err != nil && !launcherIsWaiting {
+			err = errors.Join(err, audio.PlayWholeBeep("failure"))
+		}
+	}()
 	if len(os.Args) == 3 && os.Args[2] == startupArg {
 		startup := os.NewFile(startupFD, "startup pipe")
 		syscall.CloseOnExec(startupFD)
 		defer startup.Close()
+		launcherIsWaiting = true
 		defer func() {
-			if err != nil {
+			if err != nil && launcherIsWaiting {
 				_ = json.NewEncoder(startup).Encode(startupReply{Error: err.Error()})
 			}
 		}()
 		ready = func(warnings []string) error {
 			err := json.NewEncoder(startup).Encode(startupReply{Warnings: warnings})
 			startup.Close()
+			launcherIsWaiting = false
 			return err
 		}
 		os.Args = os.Args[:2]

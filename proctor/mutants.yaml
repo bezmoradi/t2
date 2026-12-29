@@ -553,6 +553,41 @@
     - file: cmd/t2/detach_unix.go
       find: "Encode(startupReply{Error: err.Error()})"
       replace: "Encode(startupReply{Error: \"unknown\"})"
+- id: M-111
+  title: in the background, a hold in which the microphone heard nothing stays silent
+  killed_by: [LIFE-006]
+  edits:
+    - file: internal/app/daemon.go
+      find: "\t\t\toutcome.MaxRMS, audio.SilenceThreshold)\n\t\td.soundFailure()\n"
+      replace: "\t\t\toutcome.MaxRMS, audio.SilenceThreshold)\n"
+- id: M-112
+  title: t2 keeps running after it lost the X server
+  killed_by: [LIFE-007, LIFE-008]
+  edits:
+    - file: internal/hotkeys/x11_linux.go
+      find: "func (k *x11Keyboard) lost() <-chan error { return k.lostConnection }"
+      replace: "func (k *x11Keyboard) lost() <-chan error { return nil }"
+- id: M-113
+  title: a background t2 that quits by itself plays no sound
+  killed_by: [LIFE-007]
+  edits:
+    - file: cmd/t2/detach_unix.go
+      find: "if err != nil && !launcherIsWaiting {"
+      replace: "if err != nil && !launcherIsWaiting && len(os.Args) > 2 {"
+- id: M-114
+  title: bare t2 doesn't say that it can't see a keyboard
+  killed_by: [LIFE-009]
+  edits:
+    - file: internal/app/daemon.go
+      find: "if why := d.hotkeys.Limitation(); why != \"\" {"
+      replace: "if why := d.hotkeys.Limitation(); why == \"none\" {"
+- id: M-115
+  title: only the first of two t2 stop commands is confirmed
+  killed_by: [LIFE-010]
+  edits:
+    - file: internal/app/control.go
+      find: "if finishedCleanly && conn.SetWriteDeadline("
+      replace: "if conn == waiting[0] && finishedCleanly && conn.SetWriteDeadline("
 - id: M-116
   title: a dictation transcribed only in part isn't saved when its paste fails
   killed_by: [DIC-007]

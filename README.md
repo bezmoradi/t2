@@ -35,7 +35,14 @@ The script runs on macOS and Linux, on amd64 and arm64, checks the archive's SHA
 t2
 ```
 
-Run `t2` from your desktop session. Once the keyboard listener is ready, the command returns and t2 keeps running when you close the terminal. Run `t2 stop` to stop it, or `t2 --foreground` to see diagnostics.
+Run it in a terminal in your desktop session. t2 starts in the background: the command returns as soon as t2 listens for the keys, and you can close the terminal. It doesn't start by itself after you restart the computer.
+
+```sh
+t2 stop          # stop it
+t2 --foreground  # run it in this terminal instead, and see every dictation and error
+```
+
+On a Mac, the app you start t2 from, such as Terminal, needs [a few permissions](docs/install.md#macos).
 
 The first run asks before it downloads the speech model. The same model runs in a different engine depending on the computer, and t2 chooses it:
 
@@ -46,12 +53,12 @@ The first run asks before it downloads the speech model. The same model runs in 
 
 On the Neural Engine, transcribing doesn't compete with your other programs for the processor, so it stays fast on a busy Mac. [Usage](docs/usage.md#dictating) has the timings.
 
-Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording.
+Then hold Ctrl + Shift, speak, and let go: the text is pasted into the app you're in. Holds shorter than 0.4 seconds are ignored, and pressing any other key while you hold Ctrl + Shift cancels the recording. A low third sound means the text isn't in your app: [Usage](docs/usage.md#in-the-background) says what to do.
 
 ## Documentation
 
 - [Installation](docs/install.md): what the script checks, the speech model, installing somewhere else, updating, verifying the script, and what macOS and Linux need.
-- [Usage](docs/usage.md): how a dictation works, pasting on each Linux desktop, saved recordings, and the commands.
+- [Usage](docs/usage.md): how a dictation works, running in the background, pasting on each Linux desktop, saved recordings, and the commands.
 - [Development](docs/development.md): building from source and cutting a release.
 
 ## Contributing

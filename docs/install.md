@@ -60,7 +60,14 @@ curl -fsSL https://github.com/bezmoradi/t2/releases/latest/download/install.sh |
 
 ## Update
 
-Run the install command again. In foreground mode, t2 checks for a newer release at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
+Run the install command again, then restart t2, because the one that is running stays the old version. A version before v1.7.0 runs in its terminal, so press Ctrl + C there instead of `t2 stop`:
+
+```sh
+t2 stop
+t2
+```
+
+In foreground mode, t2 checks for a newer release at startup and prints the command that updates the `t2` in the folder it runs from. If that folder's name holds a character that could disturb the terminal, or t2 can't find the folder, t2 says instead that the command installs into the default folder: set `T2_INSTALL_DIR` yourself, as above, to the folder that holds this `t2`.
 
 To check, `t2` asks `https://api.github.com/repos/bezmoradi/t2/releases/latest` for the latest release in the background, sending only `t2/<version>` as the User-Agent. Set `T2_NO_UPDATE_CHECK=1` to turn the check off; it is off when `CI` or `GITHUB_ACTIONS` is set.
 
@@ -82,9 +89,15 @@ macOS gives permissions to the app you start t2 from, such as Terminal, not to t
 
 - **Microphone**, to record. macOS asks the first time.
 - **Automation, for System Events**, to paste. macOS asks the first time.
-- **Accessibility**, to press Cmd + V for you. macOS doesn't ask: turn it on yourself. Without it, `t2 --foreground` reports `not allowed to send keystrokes`, and the text is only on the clipboard.
+- **System & App Protection Override**, called Accessibility before macOS 27.3, to press Cmd + V for you. Add the app yourself and choose Override System Protections. Without it, `t2 --foreground` reports `not allowed to send keystrokes`, and the text is only on the clipboard. Apple's Terminal didn't need this on the Mac t2 was tested on.
 
-System Events, the part of macOS that presses the keys, appears to remember a refusal until it quits, about 5 minutes after its last use, and to apply it to other apps as well. So after a refusal, pasting can fail even from an app that has the permission. Allow the app you use, leave t2 alone for just over 5 minutes, and try again.
+That last permission is a broad one: everything you run in that app can then control the Mac and see what you type. To avoid giving it to an app you use for other work, start t2 from Terminal. t2 then pastes into any app, and keeps running after you close Terminal.
+
+System Events, the part of macOS that presses the keys, appears to remember a refusal until it quits, about 5 minutes after its last use, and to apply it to other apps as well. So after a refusal, pasting can fail even from an app that has the permission. Allow the app you use, then make System Events start again and dictate once more:
+
+```sh
+killall "System Events"
+```
 
 ## Linux
 
@@ -116,6 +129,6 @@ sudo usermod -aG input $USER
 
 Then log out and back in. Be aware that this lets every program you run read, and also send, every keystroke, not only t2. t2 itself only checks which keys are down, about ten times a second, and never records keystrokes. On X11 none of this is needed: t2 asks the X server, which any program can do.
 
-If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits and reports this at startup in the foreground. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
+If no keyboard is connected when t2 starts, it waits and uses one as soon as it's plugged in. If the machine has no input devices at all, t2 still waits. `t2 --foreground` shows which it found. It only sees keyboards attached to the machine: keys typed over SSH, or through screen sharing, usually don't reach `/dev/input`.
 
 t2 doesn't work under WSL: keys typed into Windows never reach Linux, so when it finds no keyboard there it stops at startup and says why.

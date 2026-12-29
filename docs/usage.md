@@ -2,9 +2,7 @@
 
 ## Dictating
 
-Run `t2` from a terminal in your logged-in desktop session. It returns when the keyboard listener is ready, without waiting for the speech model to load. You can close the terminal. Hold Ctrl + Shift and speak; when you let go, t2 transcribes the audio on your computer and pastes the text into your app.
-
-Run `t2 stop` to shut down and wait for cleanup. t2 does not start at login and does not write background logs. Startup warnings, such as a missing tool, are printed before the command returns. In the background, a low third sound means a dictation didn't arrive complete in your app: press Cmd + V (Ctrl + V on Linux), because the text is usually on the clipboard. If it isn't, stop the background instance and run `t2 --foreground` to see what went wrong. On macOS, the app you start t2 from needs the permissions listed in [Installation](install.md#macos).
+Start t2 with `t2` in a terminal in your desktop session. Hold Ctrl + Shift and speak; when you let go, t2 transcribes the audio on your computer and pastes the text into your app.
 
 - Speak English: the model knows no other language.
 - Transcribing takes a fraction of the time you spoke: on a Raspberry Pi 5, about 0.7 seconds for 5 seconds of speech, 1.3 for 10 and 4 for 30; on the Neural Engine of an M1 Mac, about 0.1 seconds for 5 seconds of speech, 0.13 for 10 and 0.4 for 30. A dictation longer than 30 seconds (14 on the Neural Engine) is transcribed in pieces, cut at pauses, while you're still speaking, so you wait only for the last piece.
@@ -14,6 +12,25 @@ Run `t2 stop` to shut down and wait for cleanup. t2 does not start at login and 
 - If a recording can't be transcribed in full (the speech engine failed, the microphone stopped, or you cancelled the dictation), the audio is saved to `~/.config/t2/last-recording.wav`, readable by you only. In the background, so is one whose text could be neither pasted nor copied. A failed paste whose text is on the clipboard saves nothing. There is one such file: the next failure replaces it, and the next successful transcription deletes it.
 - If you stop t2 before every dictation is finished, or it restarts itself because the microphone hangs, the audio of the unfinished ones is saved to that same file, in the order you spoke them. t2 waits up to 15 seconds for released dictations to finish and takes each one out of the file as its text is delivered. In the foreground, pressing Ctrl + C again quits at once, with the file already written.
 - Only one t2 can run at a time; a second one exits with a message.
+
+## In the background
+
+`t2` starts in the background. The command returns as soon as t2 listens for the keys, without waiting for the speech model to load, and you can close the terminal.
+
+- **Starting:** warnings, such as a missing tool, are printed before the command returns. If t2 can't start, the command says why and exits with an error.
+- **Stopping:** `t2 stop` works from any terminal. It returns once t2 has saved unfinished dictations and quit.
+- **Restarting the computer:** t2 doesn't start by itself. Run `t2` again.
+- **Updating:** the t2 that is running stays the old version until you restart it: run `t2 stop`, then `t2`.
+- **Output:** t2 writes no log and shows no transcripts. It doesn't announce new releases there either.
+
+You hear a sound when a recording starts and another when it stops. **A low third sound means the text didn't arrive complete in your app**, or that t2 couldn't record at all:
+
+1. Press Cmd + V, or Ctrl + V on Linux. The text is usually on the clipboard.
+2. If it isn't, run `t2 stop` and then `t2 --foreground`, dictate again, and read what t2 prints. The audio may be in the [saved recording](#dictating).
+
+Where t2 can only copy the text, as on GNOME and KDE Plasma under Wayland, you hear that sound after every dictation: it means that the text is ready to paste.
+
+To keep t2 in the terminal, as versions before v1.7.0 did, run `t2 --foreground`. A script or service that starts t2 and expects it to keep running needs that option.
 
 ## Pasting on Linux
 

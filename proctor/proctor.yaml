@@ -159,7 +159,7 @@ drivers:
           program: /usr/bin/pkill
           args: [-CONT, -f, "^/usr/bin/Xvfb :97 "]
           kind: act
-          targets: [microphone]
+          targets: [daemon, microphone]
         remove-control-keys:
           program: /usr/bin/python3
           args: [/desk/remove-control-keys.py]

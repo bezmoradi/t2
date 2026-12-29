@@ -1321,7 +1321,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: LIFE-018
-    name: when the X server is frozen as t2 starts, bare t2 says so and starts without X11
+    name: when the X server is frozen as t2 starts, bare t2 says so and exits with an error, and starts once the server answers
     steps:
       - id: clean-start
         do: desk.run
@@ -1360,19 +1360,48 @@ scenarios:
         as: launcher
         with: { command: t2-background-on-second-display }
         expect: { equal: { $.started: true } }
-      - id: returned
+      - id: refused
         do: desk.output
         on: launcher
         eventually: { within: 20s, every: 200ms }
         expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.stderr_text: "the X server doesn't answer" }
+      - id: none-left
+        do: desk.run
+        with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exit_code: 1, $.stdout_json: 0 } }
+      - id: thaw
+        do: desk.run
+        with: { command: thaw-second-display }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-again
+        do: desk.run
+        with: { command: second-display-pointer }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "screen:0" }
+      - id: start-again
+        do: desk.start
+        as: next
+        with: { command: t2-background-on-second-display }
+        expect: { equal: { $.started: true } }
+      - id: started-again
+        do: desk.output
+        on: next
+        eventually: { within: 15s, every: 200ms }
+        expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          matches: { $.stdout_text: "⚠️  Reading the keys through /dev/input, but this machine has no input devices: .* X11 isn't used: the X server doesn't answer\nT2 Daemon Started in the background.*\n" }
+          contains: { $.stdout_text: "T2 Daemon Started in the background" }
       - id: running
         do: desk.run
         with: { command: t2-processes }
+        eventually: { within: 5s, every: 100ms }
         expect: { equal: { $.exit_code: 0, $.stdout_json: 1 } }
     cleanup:
-      - id: thaw
+      - id: thaw-again
         do: desk.run
         with: { command: thaw-second-display }
         expect: { equal: { $.exit_code: 0 } }

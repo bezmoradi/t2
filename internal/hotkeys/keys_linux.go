@@ -1,6 +1,7 @@
 package hotkeys
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync/atomic"
@@ -37,6 +38,9 @@ func openKeyboard() error {
 	var kb keyboard
 	if x11Session {
 		x, err := openX11()
+		if errors.Is(err, errServerSilent) {
+			return err
+		}
 		if err != nil {
 			e, evErr := openEvdev()
 			if evErr != nil {

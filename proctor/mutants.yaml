@@ -735,3 +735,10 @@
     - file: internal/hotkeys/x11_linux.go
       find: "case <-time.After(x11AnswerLimit):"
       replace: "case <-time.After(time.Hour):"
+- id: M-137
+  title: a t2 that starts while the X server is frozen stays without X11 for good
+  killed_by: [LIFE-018]
+  edits:
+    - file: internal/hotkeys/keys_linux.go
+      find: "if errors.Is(err, errServerSilent) {"
+      replace: "if errors.Is(err, errIncompleteKeymap) {"

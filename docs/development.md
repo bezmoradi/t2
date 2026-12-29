@@ -30,7 +30,7 @@ sh scripts/verify.sh
 
 It runs every check a machine can run without GitHub, with the scripts the pipeline calls. It goes on after a failure, and ends with one line for each check: `PASS`, `FAIL` with the command to repeat it, or `NOT RUN` with the reason. It exits 0 only when every check ran and passed.
 
-- It needs Go, Git, `curl` and Python 3.9 or later, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([proctor/AGENTS.md](../proctor/AGENTS.md)).
+- It needs Go, Git, `curl`, a running Docker for the linters and the Proctor suite, and Proctor's programs on `PATH` for that suite ([proctor/AGENTS.md](../proctor/AGENTS.md)).
 - `Release archives` reads commits, so it is NOT RUN while the checkout has uncommitted changes. It builds the two archives of the system you are on.
 - The Python check can't run on a Linux whose memory pages are 16 KB, such as a Raspberry Pi 5: its image fails there with `Unsupported system page size`.
 
@@ -157,7 +157,7 @@ Turn them on once in each clone:
 git config core.hooksPath .githooks
 ```
 
-- `pre-commit` runs `scripts/check-comments.py` on the files as they are staged.
+- `pre-commit` runs `go run ./scripts/repocheck comments` on the files as they are staged.
 - `pre-push` does nothing except on a Mac. There it takes each pushed commit into a temporary worktree and, with cgo, builds, vets and lints it, then builds and checks both darwin archives. A failure stops the push.
 
 ## Versions
@@ -180,10 +180,10 @@ A release that only raises the patch number refuses to start when a pull request
 No file git tracks may hold a comment or a lint suppression, except Markdown and the few lines [AGENTS.md](../AGENTS.md#constraints) lists. Check with:
 
 ```sh
-scripts/check-comments.py
+go run ./scripts/repocheck comments
 ```
 
-It needs Python 3.9 or later and git, prints `file:line` for each violation, and also fails on a file type it can't read. The `No comments` step of the pipeline and the [`pre-commit` hook](#git-hooks) run the same command.
+It needs Go and git, prints `file:line` for each violation, and also fails on a file type it can't read. The `No comments` step of the pipeline and the [`pre-commit` hook](#git-hooks) run the same command.
 
 ## Reusing a pull request's verdict
 

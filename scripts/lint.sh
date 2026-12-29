@@ -130,7 +130,7 @@ required_checks() {
 		[ -f "$workflow" ] || continue
 		in_container "$yq" -o=json 'explode(.)' "$workflow" >"$work/workflows/${workflow##*/}.json" </dev/null || die "yq can't read $workflow"
 	done <"$work/names"
-	python3 scripts/check-required.py "$work/workflows" .github/rulesets/main.json
+	go run ./scripts/repocheck required "$work/workflows" .github/rulesets/main.json
 }
 
 spec_timing() {
@@ -140,7 +140,7 @@ spec_timing() {
 	while IFS= read -r spec; do
 		in_container "$yq" -o=json 'explode(.)' "$spec" >"$work/specs/${spec##*/}.json" </dev/null || die "yq can't read $spec"
 	done <"$work/names"
-	python3 scripts/check-spec-timing.py "$work/specs"
+	go run ./scripts/repocheck timing "$work/specs"
 }
 
 case ${1:-} in

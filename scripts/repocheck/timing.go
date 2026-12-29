@@ -9,7 +9,7 @@ import (
 
 var (
 	readySigns        = []string{"Daemon Started", "X11 isn't used"}
-	keyCommands       = []string{"hold-keys", "release-keys", "hold-right-ctrl-shift", "release-right-ctrl-shift"}
+	keyCommands       = []string{"hold-keys", "release-keys", "hold-right-ctrl-shift", "release-right-ctrl-shift", "hold-caps-lock-shift", "release-caps-lock-shift"}
 	actionsReadingT2  = []string{"desk.output", "desktop.text", "desktop.clipboard", "files.read"}
 	commandsReadingT2 = []string{"engine-received", "microphone-processes", "recording-state", "saved-loudness"}
 )

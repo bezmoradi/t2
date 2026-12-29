@@ -2,14 +2,14 @@
 cd "$(dirname -- "$0")/.." || exit 2
 root=$(pwd)
 
-golangci_lint=v2.15.0
-typos=1.52.0
+golangci_lint=v2.16.0
+typos=1.53.0
 gitleaks=8.30.1
 actionlint=docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 zizmor=ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
 shellcheck=docker.io/koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
-ruff=ghcr.io/astral-sh/ruff:0.17.7@sha256:4f73d03f5f22c169f1f2231c6e57f2122e2cd3d7079d2dcd373dd56ee8601e99
-markdownlint=docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
+ruff=ghcr.io/astral-sh/ruff:0.17.8@sha256:49a800f3cfca89f992186078528dc5b8d331c25256b215b598dabcaa982f98fb
+markdownlint=docker.io/davidanson/markdownlint-cli2:v0.25.0@sha256:b08223e17462fa15145e5ec429cd965cda4f9bc006ead6cd4dacc7de1a4edb06
 lychee=docker.io/lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d
 yq=docker.io/mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a613aa7694de6dc71b
 
@@ -66,10 +66,10 @@ no_tests() {
 
 spelling() {
 	case $machine in
-	Linux-x86_64) build=x86_64-unknown-linux-musl sum=6155d4114f9a0f5b8f6d4fda96266c9d5f6add71df80da7f684ee5e72eb14588 ;;
-	Linux-aarch64) build=aarch64-unknown-linux-musl sum=63b7d4478d467a61fe47cdb3162f720c6797856e61a04f7e125d1cdc282488b8 ;;
-	Darwin-x86_64) build=x86_64-apple-darwin sum=8de057f425909b02c0184892539755d70ecc3244c4b214ae9382cedd691127e0 ;;
-	Darwin-arm64) build=aarch64-apple-darwin sum=90724dd2905cb1ce033343c71ed60e52fe898674f882803e3110cd228e09e1c5 ;;
+	Linux-x86_64) build=x86_64-unknown-linux-musl sum=e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681 ;;
+	Linux-aarch64) build=aarch64-unknown-linux-musl sum=836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6 ;;
+	Darwin-x86_64) build=x86_64-apple-darwin sum=5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2 ;;
+	Darwin-arm64) build=aarch64-apple-darwin sum=a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717 ;;
 	*) die "typos has no pinned download for $machine" ;;
 	esac
 	download_program typos "https://github.com/crate-ci/typos/releases/download/v$typos/typos-v$typos-$build.tar.gz" "$sum"

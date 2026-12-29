@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
-govulncheck=v1.9.0
+govulncheck=v1.11.0
 measure=scripts/measure
 failed=
 export GOWORK=off GOFLAGS=-mod=readonly
